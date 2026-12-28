@@ -218,6 +218,18 @@ test("no PTFE or no PFOA alone is never shown as no PFAS", () => {
   assert.deepEqual(says(undefined, "PTFE, PFOA Free Pan"), ["PTFE-free"])
 })
 
+test("lining and trim count towards what an item is made of, and sewing thread doesn't", () => {
+  const made = (other_part_materials, material = ["cotton"]) => {
+    const { o, ox, sy } = valuesRecord({ id: "1", name: "Tee", shops: [], certifications: [], productCertifications: [], images: [], details: { material_percentages: ["100% Cotton"], material, other_part_materials } })
+    return [o, ox, sy]
+  }
+  assert.deepEqual(made([{ part: "thread", percentages: ["100% Polyester"] }]), [["cotton"], 1, undefined])
+  assert.deepEqual(made([{ part: "trim", percentages: ["90% Nylon", "10% Spandex"] }], ["cotton", "nylon", "elastane"]), [["cotton", "elastane", "nylon"], 1, true])
+  assert.deepEqual(made([{ part: "other color", percentages: ["50% Cotton", "50% Poly"] }]), [["cotton", "polyester"], 1, true])
+  assert.deepEqual(made([{ part: "lining", percentages: ["100% Mystery"] }]), [["cotton"], 0, undefined])
+  assert.deepEqual(made(undefined, ["cotton", "leather"]), [["cotton", "leather"], 1, undefined])
+})
+
 test("other colors of an item count in its colors and prices, and the page's own one is marked", () => {
   const item = (versions, details = {}) => {
     const { products: [p] } = build({

@@ -178,7 +178,7 @@ const DETAIL_FIELDS = new Set([
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
-   free_of versions
+   free_of versions other_part_materials
    testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
 ])
 
