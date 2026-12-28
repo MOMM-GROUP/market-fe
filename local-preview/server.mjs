@@ -68,7 +68,9 @@ export function createServer(store, port) {
       const p = byId.get(url.searchParams.get("id"))
       if (!p) return json({ error: "Not found" }, 404)
       // Where a product came from stays in the database but isn't shown to visitors.
-      const { from, uid, ...rest } = p
+      const { from, uid, main, others, ...rest } = p
+      // Other sizes aren't in the list, so their page needs their own entry.
+      if (main) rest.record = valuesRecord(p)
       if (from === "Sustaimarket") Object.assign(rest, { url: null, noShopLink: true })
       const label = ({ site, ...c }) => ({ ...c, label: certName(c) })
       return json({
