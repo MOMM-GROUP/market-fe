@@ -1,0 +1,254 @@
+// Loads the catalog once at start, from Supabase or from the export files on this computer.
+import crypto from "node:crypto"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import zlib from "node:zlib"
+
+const ENV_FILE = process.env.MOMM_PREVIEW_ENV || path.join(os.homedir(), ".momm-preview/preview.env")
+const EXPORT_DIR =
+  process.env.MOMM_EXPORT_DIR ||
+  path.join(os.homedir(), "src/moralAuthority/catalog-collector/output/for_supabase")
+const PAGE = 5000
+
+export function databaseUrl() {
+  if (process.env.MOMM_PREVIEW_DATABASE_URL) return process.env.MOMM_PREVIEW_DATABASE_URL
+  if (!fs.existsSync(ENV_FILE)) return null
+  const line = fs
+    .readFileSync(ENV_FILE, "utf8")
+    .split("\n")
+    .find((l) => /^\s*(export\s+)?MOMM_PREVIEW_DATABASE_URL\s*=/.test(l))
+  return line ? line.slice(line.indexOf("=") + 1).trim().replace(/^(["'])(.*)\1$/, "$2") : null
+}
+
+async function fromSupabase(connectionString) {
+  const { default: pg } = await import("pg")
+  const url = new URL(connectionString)
+  const local = ["localhost", "127.0.0.1"].includes(url.hostname)
+  url.searchParams.delete("sslmode")
+  const ca = process.env.MOMM_PREVIEW_CA_FILE
+  // Without a CA file the connection is encrypted but the server certificate is not checked,
+  // which is what "sslmode=require" means in Postgres tools.
+  const ssl = local ? false : ca ? { ca: fs.readFileSync(ca, "utf8") } : { rejectUnauthorized: false }
+  const db = new pg.Client({ connectionString: url.toString(), ssl, connectionTimeoutMillis: 15000 })
+  await db.connect()
+  try {
+    await db.query("begin transaction isolation level repeatable read read only")
+    const who = (await db.query("select current_user as name")).rows[0].name
+    if (who !== "preview_reader") throw new Error(`Refusing to run as "${who}". Use the preview_reader login.`)
+    const products = []
+    for (let last = ""; ; ) {
+      const { rows } = await db.query(
+        // "*" so that newer columns, such as maker, are used once the view has them.
+        `select * from catalog.preview_products where product_uid > $1 order by product_uid limit $2`,
+        [last, PAGE],
+      )
+      products.push(...rows)
+      if (rows.length < PAGE) break
+      last = rows.at(-1).product_uid
+    }
+    const details = (
+      await db.query("select product_uid, field, value from catalog.preview_product_details order by product_uid, field")
+    ).rows
+    const certifications = (
+      await db.query(
+        `select site, certification, certifier, data_as_of, evidence_link, scope, certified_product
+           from catalog.preview_brand_certifications`,
+      )
+    ).rows
+    // Matches made by brand name alone. The view may not exist yet.
+    const { rows: [view] } = await db.query(
+      `select coalesce(has_table_privilege(to_regclass('catalog.preview_name_matches'), 'select'), false) as ok`,
+    )
+    const nameMatches = view.ok
+      ? (
+          await db.query(
+            `select site, brand, certification, certifier, data_as_of, evidence_link, scope, private_only
+               from catalog.preview_name_matches`,
+          )
+        ).rows
+      : []
+    await db.query("rollback")
+    return { origin: "Supabase", products, details, certifications, nameMatches }
+  } finally {
+    await db.end()
+  }
+}
+
+function fromFiles() {
+  const names = fs.existsSync(EXPORT_DIR) ? fs.readdirSync(EXPORT_DIR).sort() : []
+  const newest = (re) => names.filter((n) => re.test(n)).at(-1)
+  const read = (name) =>
+    name
+      ? zlib
+          .gunzipSync(fs.readFileSync(path.join(EXPORT_DIR, name)))
+          .toString("utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : []
+  const hideFile = newest(/^batch1_details_suggest_hide_.*\.csv$/)
+  const hideText = hideFile ? fs.readFileSync(path.join(EXPORT_DIR, hideFile), "utf8") : ""
+  const hidden = new Set(hideText.match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
+  const brandSites = read(newest(/^batch1_products_slim_.*\.jsonl\.gz$/))
+    .filter((r) => !hidden.has(r.product_uid))
+    .map((r) => ({ ...r, name: r.product, product_type: r.type }))
+  const sustaimarket = read(newest(/^sustaimarket_products_slim_.*\.jsonl\.gz$/)).map((r) => ({
+    ...r,
+    name: r.title,
+    brand: r.vendor,
+    price: r.variants?.[0]?.price ?? null,
+    currency: null,
+    available: r.variants ? r.variants.some((v) => v.available) : null,
+  }))
+  return {
+    origin: "export files on this computer",
+    products: [...brandSites, ...sustaimarket],
+    details: read(newest(/^batch1_details_\d{4}-.*\.jsonl\.gz$/)),
+    certifications: [],
+  }
+}
+
+export async function loadRaw() {
+  const url = databaseUrl()
+  if (url && process.env.MOMM_PREVIEW_SOURCE !== "files") return fromSupabase(url)
+  const raw = fromFiles()
+  if (!raw.products.length) throw new Error(`No Supabase login in ${ENV_FILE} and no export files in ${EXPORT_DIR}.`)
+  return raw
+}
+
+const DETAIL_FIELDS = new Set(
+  `claims ingredients rating made_in origin_claim packaging_material packaging packaging_recyclable
+   packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
+   handmade_or_batch allergens active_ingredients place_of_sourcing barcode`.split(/\s+/),
+)
+
+// Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
+export const CATEGORY_RULES = [
+  ["Pets", /\b(dog|cat|pet|puppy|kitten|animal)s?\b/],
+  ["Baby and kids", /\b(bab(y|ies)|kids?|child(ren)?('s)?|toddler|infant|diapers?|crib|swaddle|pacifier|nursing|teeth(er|ing)|toys?)\b/],
+  ["Period and intimate care", /^(reusable - )?(cup|disc)$|tampon|menstrual|^period|period (cup|under|pant)|feminine|vaginal|panty liner|\bintimate|\bliners\b|menopause supp/],
+  ["Shaving and beard", /beard|mustache|shav(e|ing)|razor|ingrown|grooming/],
+  ["Mouth care", /tooth|teeth|dental|floss|mouthwash|\boral\b|tongue/],
+  ["Sun care", /sunscreen|\bspf\b|self.?tan|after.?sun|sunless/],
+  ["Makeup", /makeup|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
+  ["Vitamins and wellness", /vitamin|supplement|probiotic|omega|magnesium|mineral|enzyme|gummies|softgels?|capsules?|\bcaps\b|tablets|superfood|protein|hydration powder|immune|\bpatch|pain relief|\bcollagen|\bherbal\b|medication/],
+  ["Laundry and cleaning", /laundry|detergent|clean(er|ing) ?(brush|concentrate|spray|tablet)?s?$|(purpose|surface|floor|bathroom|glass|toilet|kitchen|swimwear) clean|dish ?(soap|wash)|dryer ball|fabric soft|\bstain\b|disinfect|air (freshener|purif)|^(?!.*(facial|bath)).*sponge|surfactant/],
+  ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|(?<!(body|cleansing|bath) )\bmilk\b(?! (bag|bath))|juice|seasoning/],
+  ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
+  ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
+  ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|furniture|repellent|zero waste/],
+  ["Hair", /\bhair|shampoo|conditioner|scalp|pomade|\bcurl|styling|detangl|heat protectant|dry shampoo/],
+  ["Face", /\bfac(e|ial)\b|moistur|serum|toner|cleanser|eye cream|exfoliat|sheet mask|mud mask|night cream|acne|blemish|\blip|skin ?care|scrub mask|retinol/],
+  ["Bath and body", /body|bath|soap|lotion|deodorant|antiperspirant|\bhand\b|foot|shower|massage|carrier oil|balm|salve|butter|scrub|wipes?|cotton swab|sanitizer|eczema|scar|cream|\boil\b|after shave/],
+  ["Gifts and sets", /\bgift|\bkits?\b|\bsets?\b|collection|bundle/],
+  ["Clothing", /shirt|socks?\b|underwear|\bbrief|dress|pants|leggings|jacket|apparel|clothing|vest\b/],
+]
+// Product types that the general rules would put in the wrong place.
+const TYPE_FIXES = [
+  ["Makeup", /^(lip stain|beauty sponge|bb cream|cc cream|cuticle oil|eyebrow grooming kit|brow|setting (powder|spray).*)$/],
+  ["Face", /^(pimple patch|eye (gel|treatment|wrinkle pad))$/],
+  ["Bath and body", /^(body (moisturizer|serum|cleanser|milk)|moisturizing gloves|herbal oil|aftercare|travel size toiletries)$/],
+  ["Fragrance and candles", /^(pillow mist|wax warmer|wax melts?)$/],
+  ["Laundry and cleaning", /cleaning (essentials )?(set|kit)|dish cleaning|dish cloth|microfiber cloth/],
+  ["Home and garden", /duvet|plant grow|washcloth|mattress/],
+  ["Kitchen and dining", /^(lid set|dinnerware set|insulated stainless steel)$/],
+  ["Period and intimate care", /lubric|^intimacy$/],
+  ["Food and drink", /^bagged herb$/],
+]
+// These say how something is sold, not what it is, so the name is tried first.
+const VAGUE_TYPE = /^(sale|accessor(y|ies)|health & beauty|new|all|.*bundles?)$/
+const find = (rules, text) => rules.find(([, re]) => re.test(text))?.[0]
+// In names, "vitamin" and "mineral" usually describe a cream or makeup rather than a supplement.
+const byName = (name) => find(CATEGORY_RULES, name.replace(/\b(multi-?)?(vitamin|mineral)s?\b(?! (gumm|cap|tab|soft))/g, ""))
+
+// The shop's own product type is the better clue; the name is used when the type says little.
+export function category(rawType, rawName) {
+  const type = (rawType || "").trim().toLowerCase()
+  const name = (rawName || "").toLowerCase()
+  if (/tampon|menstrual|vaginal|leakproof.*(brief|underwear|hipster|bikini|boyshort|thong|high.?waist)/.test(name)) return "Period and intimate care"
+  const byType = find(TYPE_FIXES, type) || find(CATEGORY_RULES, type)
+  return (VAGUE_TYPE.test(type) ? byName(name) || byType : byType || byName(name)) || "Other"
+}
+
+const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }
+function brandName(name) {
+  const clean = String(name || "Unknown brand").trim().replace(/,?\s+(LLC|Inc\.?|Ltd|PBC)$/, "")
+  return NAMES[clean] || clean
+}
+
+function shorten(quote) {
+  const parts = String(quote).split(/(?<=[.!;])\s+|\n/)
+  const best = parts.find((s) => /made in|manufactured in|formulated/i.test(s)) || parts[0]
+  return best.length < 190 ? best : best.slice(0, 180).replace(/\s\S*$/, "") + "…"
+}
+
+export function build(raw) {
+  const details = new Map()
+  for (const { product_uid, field, value } of raw.details) {
+    if (!DETAIL_FIELDS.has(field)) continue
+    if (!details.has(product_uid)) details.set(product_uid, {})
+    const d = details.get(product_uid)
+    if (field === "claims") (d.claims ||= []).push(value)
+    else if (!(field in d)) d[field] = field === "origin_claim" ? shorten(value) : value
+  }
+  const certs = new Map()
+  for (const c of raw.certifications) {
+    if (/^named product/i.test(c.scope || "")) continue // covers one named product, not the brand
+    if (!certs.has(c.site)) certs.set(c.site, [])
+    certs.get(c.site).push(c)
+  }
+  const possible = new Map()
+  for (const c of raw.nameMatches || []) {
+    if (/^named product/i.test(c.scope || "")) continue
+    const key = `${c.site}|${c.brand}`
+    if (!possible.has(key)) possible.set(key, new Map())
+    possible.get(key).set(c.certification, c) // one entry per certification
+  }
+  const products = raw.products.map((p) => {
+    // Some certified companies are shops that also sell other makers' goods.
+    // The shop's certification says nothing about those goods, so it isn't shown on them.
+    const resold = p.sold_for_other_maker === true
+    const site = p.product_uid.slice(0, p.product_uid.lastIndexOf(":"))
+    const sustaimarket = /sustaimarket/i.test(site) || /sustaimarket/i.test(p.source || "")
+    const out = {
+      // A neutral id, so page addresses don't show where a product came from.
+      id: crypto.createHash("sha256").update(p.product_uid).digest("hex").slice(0, 16),
+      uid: p.product_uid,
+      name: p.name || "Untitled product",
+      brand: resold ? brandName(p.maker) : brandName(p.brand),
+      soldBy: resold ? brandName(p.brand) : null,
+      from: sustaimarket ? "Sustaimarket" : "Brand sites",
+      category: category(p.product_type, p.name),
+      // Sustaimarket is closing and gives no currency, so its prices would mislead.
+      price: sustaimarket || p.price == null || p.price === "" ? null : Number(p.price),
+      currency: p.currency || null,
+      available: p.available,
+      url: p.source_url,
+      date: p.collected_at ? new Date(p.collected_at).toISOString() : null,
+      images: (p.image_urls || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
+      details: details.get(p.product_uid) || {},
+      certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
+    }
+    // Kept apart from certifications, so they never reach the badges or the certification filter.
+    out.possibleMatches = resold
+      ? []
+      : [...(possible.get(`${site}|${p.brand}`) || possible.get(`${p.source}|${p.brand}`) || new Map()).values()]
+    out.search = [out.name, out.brand, out.soldBy, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
+      .flat(2)
+      .join(" ")
+      .toLowerCase()
+    return out
+  })
+  // Products with photos and details first, so the shop opens on the most complete ones.
+  products.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
+  return { origin: raw.origin, loadedAt: new Date().toISOString(), products, byId: new Map(products.map((p) => [p.id, p])) }
+}
+const score = (p) => (p.images.length ? 1 : 0) + Math.min(Object.keys(p.details).length, 8)
+
+export const certName = (c) =>
+  c.certification === "B Corp"
+    ? "Certified B Corp"
+    : c.certification === "USDA Organic"
+      ? "USDA Organic operation"
+      : c.certification

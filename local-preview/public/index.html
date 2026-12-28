@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>MOMM Market preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f172a);--ink:light-dark(#1f2937,#f1f5f9);--mute:light-dark(#526072,#a3b1c4);--line:light-dark(#dbe3ec,#334155);--card:light-dark(#fff,#1e293b);--teal:light-dark(#0b7a70,#2dd4bf);--wash:light-dark(#e8f6f4,#123b3d);--btn:#0b7a70}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+.note{background:#ff6b6b;color:#2a0808;font-size:14px;font-weight:500}.note .in{padding-block:8px}
+header{border-bottom:1px solid var(--line)}header .in{display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding-block:10px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;color:inherit;text-decoration:none;margin-right:auto;min-height:44px}.logo svg{background:var(--btn);border-radius:9px;padding:6px;width:34px;height:34px;color:#fff}
+a{color:var(--teal)}:focus-visible{outline:3px solid #06b6d4;outline-offset:2px}
+.hero{background:#0f172a;color:#fff}.hero .in{padding-block:clamp(28px,5vw,56px)}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.06;letter-spacing:-.02em;font-weight:800;margin:0 0 12px;text-wrap:balance}
+.hero p{margin:0 0 22px;max-width:60ch;color:#d5deea}
+input,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:46px;padding:0 14px;width:100%}
+.hero input{background:#fff;color:#1f2937;max-width:560px;border:0}
+button{font:inherit;cursor:pointer}
+.fil{padding-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}.fil label{font-size:14px;color:var(--mute);display:grid;gap:4px}
+#n{color:var(--mute);font-size:15px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,46%),1fr));gap:22px 18px;padding-bottom:56px}
+.c{display:flex;flex-direction:column;color:inherit;text-decoration:none}.c:hover b{text-decoration:underline}
+.pic{aspect-ratio:1;border-radius:14px;overflow:hidden;background:#f1f5f7;display:grid;place-items:center;margin-bottom:10px}.pic img{width:100%;height:100%;object-fit:contain;display:block}
+.pic span{font-weight:700;font-size:20px;line-height:1.15;color:#0f3d3a;padding:18px;text-align:center;overflow-wrap:anywhere}
+.c small,.brand{color:var(--mute);font-size:14px}.c b{font-weight:600;line-height:1.35;margin:2px 0 4px}.c .pr{font-weight:500}
+.tag{align-self:flex-start;display:inline-block;background:var(--wash);color:var(--ink);border-radius:7px;font-size:13px;font-weight:500;padding:3px 9px;margin-top:8px}
+.det{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,4vw,56px);padding-block:18px 56px}.det .pic span{font-size:32px}
+.det h1{font-size:clamp(28px,4vw,40px)}.price{font-size:26px;font-weight:700;margin:0 0 4px}
+.go{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:10px;background:var(--btn);color:#fff;text-decoration:none;font-weight:600;margin:14px 0}
+h2{font-size:21px;margin:30px 0 8px;letter-spacing:-.01em}.sub{color:var(--mute);font-size:15px;margin:0 0 10px;max-width:68ch}
+.cert{background:var(--wash);border-radius:12px;padding:14px 16px;margin-bottom:10px}.cert p{margin:2px 0;font-size:15px}
+dl{margin:0;display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr)}dt,dd{margin:0;padding:11px 0;border-top:1px solid var(--line)}dt{color:var(--mute);font-size:15px;padding-right:12px}dd{white-space:pre-line;overflow-wrap:anywhere}
+.more{display:block;margin:0 auto 56px;min-height:48px;padding:0 28px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600}.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.thumbs .pic{margin:0}
+.back{display:inline-block;line-height:44px;margin-top:10px}
+.doc{padding-block:36px 64px;max-width:820px;margin:0}.doc h1{font-size:clamp(30px,4.5vw,44px)}.doc li{margin-bottom:8px}
+footer{background:#0f172a;color:#b6c2d2;font-size:15px}footer .in{padding-block:32px}footer p{margin:0 0 8px;max-width:75ch}footer b{color:#fff}
+@media(max-width:720px){.det{grid-template-columns:minmax(0,1fr)}.det .pic{max-width:420px}dl{grid-template-columns:minmax(0,1fr)}dd{border:0;padding-top:0}dt{padding-bottom:0}}
+</style></head><body>
+<div class="note"><div class="in"><span id="src">Private preview on this computer.</span> Nothing here has been reviewed yet.</div></div>
+<header><div class="in"><a class="logo" href="#shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2 2h2l2.7 12.4a2 2 0 0 0 2 1.6h9.8a2 2 0 0 0 2-1.6L22 7H5"/></svg>MOMM Market</a>
+</div></header>
+<main id="m"></main>
+<footer><div class="in"><p><b>MOMM Market</b></p><p>MOMM lists products and links to the brand's own store. Nothing is sold on this site.</p><p>Brand and certification names belong to their owners. Being listed here does not mean a brand or certifier endorses MOMM.</p></div></footer>
+<script>
+const m=document.getElementById('m'),$=i=>document.getElementById(i);
+const e=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const ok=u=>/^https:\/\//.test(u||''),img=u=>ok(u)||/^\/photo\/\d+$/.test(u||'');
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('The preview server answered '+r.status);return r.json()};
+const money=p=>p.price==null?'Price not listed':p.currency?new Intl.NumberFormat('en-US',{style:'currency',currency:p.currency}).format(p.price):p.price.toFixed(2)+' (currency not stated)';
+const small=(u,w)=>{try{const x=new URL(u);if(x.hostname==='cdn.shopify.com')x.searchParams.set('width',w);return x.href}catch{return u}};
+const pic=(u,n,w)=>`<div class="pic"${img(u)?` data-n="${e(n)}"`:''}>${img(u)?`<img src="${e(small(u,w))}" alt="${e(n)}" loading="lazy">`:`<span>${e(n)}</span>`}</div>`;
+// A photo that fails to load is replaced by the product's name.
+document.addEventListener('error',v=>{const t=v.target;if(t.tagName==='IMG'){const b=t.parentNode,s=document.createElement('span');s.textContent=b.dataset.n;b.replaceChildren(s)}},true);
+const S={q:'',category:'',cert:'',made:'',brand:''};let M,run=0,shown=0;
+const opts=(k,all)=>`<option value="">${all}</option>`+M[k].map(([v,n])=>`<option value="${e(v)}"${S[k]===v?' selected':''}>${e(v)} (${n.toLocaleString()})</option>`).join('');
+const sel=(k,l,all)=>M[k].length?`<label for="${k}">${l}<select id="${k}">${opts(k,all)}</select></label>`:'';
+async function list(add){
+ const my=++run,start=add?shown:0,u=new URLSearchParams({start});for(const k in S)if(S[k])u.set(k,S[k]);
+ const r=await get('/api/products?'+u);if(my!==run||!$('g'))return;
+ const h=r.items.map(p=>`<a class="c" href="#p=${encodeURIComponent(p.id)}">${pic(p.image,p.name,500)}<small>${e(p.brand)}</small><b>${e(p.name)}</b><span class="pr">${e(money(p))}</span>${p.badge?`<span class="tag">Brand: ${e(p.badge)}</span>`:''}</a>`).join('');
+ if(add)$('g').insertAdjacentHTML('beforeend',h);else $('g').innerHTML=h;shown=start+r.items.length;
+ $('n').textContent=r.total?`${r.total.toLocaleString()} ${r.total===1?'product':'products'}`:'No products match. Try fewer filters.';$('more').hidden=shown>=r.total;
+}
+const fail=x=>{m.innerHTML=`<div class="in"><div class="doc"><h1>The preview couldn't load</h1><p>${e(x.message)}. Check that the preview is still running in Terminal, then reload this page.</p></div></div>`};
+let wait;
+async function shop(){
+ m.innerHTML=`<section class="hero"><div class="in"><h1>Shop your values</h1><p>See what a product is made of, where it's made and who certifies the brand.</p><input id="q" type="search" placeholder="Search products, brands or ingredients" aria-label="Search products, brands or ingredients" value="${e(S.q)}"></div></section>
+ <div class="in"> <div class="fil">${sel('category','Category','All categories')}${sel('cert','Brand certification','Any')}${sel('made','Made in, as stated by the brand','Anywhere')}${sel('brand','Brand','All brands')}</div><p id="n" role="status">Loading products</p><div class="grid" id="g"></div><button class="more" id="more" hidden>Show more</button></div>`;
+ for(const k of['category','cert','made','brand'])if($(k))$(k).onchange=v=>{S[k]=v.target.value;list().catch(fail)};
+ $('q').oninput=v=>{S.q=v.target.value;clearTimeout(wait);wait=setTimeout(()=>list().catch(fail),200)};
+ $('more').onclick=()=>list(true).catch(fail);
+ await list();
+}
+const L={ingredients:'Ingredients',active_ingredients:'Active ingredients',allergens:'Allergens',warnings:'Warnings',materials:'Materials',origin_claim:'Where it\'s made',place_of_sourcing:'Sourced from',packaging_material:'Packaging material',packaging:'Packaging',packaging_recyclable:'Recyclable packaging',packaging_refillable:'Refillable packaging',size:'Size',color:'Color',scent:'Scent',flavor:'Flavor',dimensions:'Dimensions',claims:'Product claims',ownership_claim:'Ownership',handmade_or_batch:'How it\'s made',iso_standards:'ISO standards named',barcode:'Barcode'};
+const val=(k,v)=>k==='origin_claim'?'“'+v+'”':/recyclable|refillable/.test(k)?'Yes, says the brand':Array.isArray(v)?v.join(', '):typeof v==='object'?JSON.stringify(v):v;
+const day=d=>new Date(d).toLocaleDateString('en-US',{dateStyle:'long'});
+const when=c=>c.certification==='B Corp'?'per June 2025 data':c.data_as_of?'data from '+c.data_as_of:'';
+const covers=c=>c.certification==='B Corp'?'Covers the company, not this product.':c.certification==='USDA Organic'?'Covers the business operation. It does not mean this product is organic.':c.scope?'Covers: '+c.scope+'.':'';
+async function prod(id){
+ const p=await get('/api/product?id='+encodeURIComponent(id)),su=p.noShopLink,r=p.details.rating,keys=Object.keys(L).filter(k=>p.details[k]!=null&&String(p.details[k]).length);
+ m.innerHTML=`<div class="in"><a class="back" href="#shop">Back to all products</a><div class="det"><div>${pic(p.images[0],p.name,900)}<div class="thumbs">${p.images.slice(1,5).map(i=>pic(i,p.name,250)).join('')}</div></div><div><span class="brand">${e(p.brand)}${p.soldBy?`, sold by ${e(p.soldBy)}`:''}</span><h1>${e(p.name)}</h1><p class="price">${e(money(p))}</p><p class="sub">${p.date&&p.price!=null?`Price checked on ${e(day(p.date))}.`:''}${r&&r.count?` Rated ${e(r.average)} out of ${e(r.scale)} from ${e(r.count)} customer ratings.`:''}${p.available===false?' Out of stock when checked.':''}</p>
+ ${ok(p.url)&&!su?`<a class="go" href="${e(p.url)}" target="_blank" rel="noopener noreferrer">View at ${e(p.soldBy||p.brand)}</a>`:''}
+ <h2>Brand certifications</h2>${p.certifications.length?p.certifications.map(c=>`<div class="cert"><b>${e(c.label)}</b>${when(c)?', '+e(when(c)):''}<p>${e(covers(c))} Certifier: ${e(c.certifier)}.</p>${ok(c.evidence_link)?`<p><a href="${e(c.evidence_link)}" target="_blank" rel="noopener noreferrer">See the certifier's listing</a></p>`:''}</div>`).join(''):'<p class="sub">We haven\'t matched this brand to a certification list yet.</p>'}${(p.possibleMatches||[]).length?`<h2>Possible certifications, not confirmed</h2><p class="sub">Matched by brand name only, so this could be a different company.</p>${p.possibleMatches.map(c=>`<p>${e(c.certification)}, certifier: ${e(c.certifier)}.${c.private_only?' Only you can see this one.':''}${ok(c.evidence_link)?` <a href="${e(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>`:''}</p>`).join('')}`:''}
+ <h2>What the listing says</h2>${keys.length?`<p class="sub">These statements come from the brand or seller. MOMM has not verified them.</p><dl>${keys.map(k=>`<dt>${L[k]}</dt><dd>${e(val(k,p.details[k]))}</dd>`).join('')}</dl>`:'<p class="sub">Details such as ingredients and origin haven\'t been collected for this product yet.</p>'}</div></div></div>`;
+}
+let last='',y=0,shopY=0;
+addEventListener('scroll',()=>{if(last==='shop')shopY=scrollY},{passive:true});
+async function route(){
+ const h=location.hash.slice(1),v=h.startsWith('p=')?'p':'shop',back=v==='shop'&&last==='p';y=shopY;last='';
+ try{if(v==='p')await prod(decodeURIComponent(h.slice(2)));else await shop()}catch(x){fail(x)}
+ last=v;scrollTo(0,back?y:0);
+}
+get('/api/meta').then(x=>{M=x;$('src').textContent=`Private preview on this computer.`;addEventListener('hashchange',route);return route()}).catch(fail);
+</script></body></html>
