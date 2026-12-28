@@ -50,8 +50,8 @@ export function publicCatalog(raw, { includeUnapproved = false, photos = [], pho
     if (!p.main) list.push(record)
     const out = Object.fromEntries(FIELDS.map((k) => [k, safe[k]]))
     out.details = Object.fromEntries(Object.entries(p.details).filter(([k]) => !INTERNAL.includes(k)))
-    // Other colors of the same item, each with its own link and photo. Their internal ids stay out.
-    if (out.details.versions) out.details.versions = [out.details.versions].flat().map(({ product_uid, ...version }) => version)
+    // Other colors of the same item, each with its own link and photo. Their internal ids stay out, and "own" marks the one this page is about.
+    if (out.details.versions) out.details.versions = [out.details.versions].flat().map(({ product_uid, ...version }) => (product_uid === p.uid ? { ...version, own: true } : version))
     const group = p.id.slice(0, 3)
     if (!groups.has(group)) groups.set(group, {})
     groups.get(group)[p.id] = { ...out, certifications: safe.certifications, productCertifications: safe.productCertifications, ...(closing ? { noShopLink: true } : {}), ...(p.main ? { record } : {}) }
