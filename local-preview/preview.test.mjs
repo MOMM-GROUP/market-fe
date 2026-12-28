@@ -151,6 +151,10 @@ test("reads colors and single materials", () => {
   assert.equal(hasSynthetic("Nylon-free cotton"), false)
   assert.equal(madeOf("Cotton with a polyester lining", ["100% cotton"]), null)
   assert.equal(madeOf("Cotton", null), null)
+  // Shell and lining one after the other, then lists that don't add up.
+  assert.deepEqual(madeOf("", ["100% polyester", "92% cotton", "8% elastane"]), ["cotton", "elastane", "polyester"])
+  assert.equal(madeOf("", ["61% cotton", "8% cotton"]), null)
+  assert.equal(madeOf("", ["50% cotton", "80% cotton"]), null)
 })
 
 test("reads claims in the name only when they cover the whole product", () => {
@@ -212,6 +216,28 @@ test("no PTFE or no PFOA alone is never shown as no PFAS", () => {
   assert.deepEqual(says(["PFOA"]), [])
   assert.deepEqual(says(["PFAS"]), ["PFAS-free"])
   assert.deepEqual(says(undefined, "PTFE, PFOA Free Pan"), ["PTFE-free"])
+})
+
+test("other colors of an item count in its colors and prices, and the page's own one is marked", () => {
+  const item = (versions, details = {}) => {
+    const { products: [p] } = build({
+      products: [{ product_uid: "a.com:1", brand: "A", name: "Tee", price: 20, currency: "USD", source_url: "https://a.com/1", image_urls: [], versions }],
+      details: Object.entries(details).map(([field, value]) => ({ product_uid: "a.com:1", field, value })), certifications: [],
+    })
+    return { p, r: valuesRecord(p) }
+  }
+  const many = ["Black", "White", "Navy", "Olive", "Red", "Pink", "Yellow", "Grey", "Purple"]
+  const { p, r } = item(many.map((name, i) => ({ name, product_uid: `a.com:${i}`, source_url: `https://a.com/${i}`, ...(i === 2 ? { price: 25 } : {}) })))
+  assert.equal(p.details.version_kind, "Color")
+  assert.deepEqual(p.details.versions[1], { name: "White", source_url: "https://a.com/1", own: true })
+  assert.doesNotMatch(JSON.stringify(p.details), /product_uid/)
+  assert.equal(r.k.length, 8)
+  assert.equal(r.kx.length, 1)
+  assert.deepEqual([r.p, r.pm], [20, 25])
+  const cushion = item([{ name: "Light Cushion", source_url: "https://a.com/1" }, { name: "Full Cushion", source_url: "https://a.com/2" }], { material: ["cotton"], material_percentages: ["50% cotton", "20% nylon"] })
+  assert.equal(cushion.p.details.version_kind, "Style")
+  assert.deepEqual([cushion.r.o, cushion.r.ox], [["cotton", "nylon"], 0])
+  assert.equal(item([{ name: "Black" }]).p.details.versions, undefined)
 })
 
 test("a price of 0 and a missing maker are shown as unknown", () => {
