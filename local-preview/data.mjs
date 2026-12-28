@@ -155,10 +155,11 @@ export const CATEGORY_RULES = [
   ["Makeup", /makeup|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
   ["Vitamins and wellness", /vitamin|supplement|probiotic|omega|magnesium|mineral|enzyme|gummies|softgels?|capsules?|\bcaps\b|tablets|superfood|protein|hydration powder|immune|\bpatch|pain relief|\bcollagen|\bherbal\b|medication/],
   ["Laundry and cleaning", /laundry|detergent|clean(er|ing) ?(brush|concentrate|spray|tablet)?s?$|(purpose|surface|floor|bathroom|glass|toilet|kitchen|swimwear) clean|dish ?(soap|wash)|dryer ball|fabric soft|\bstain\b|disinfect|air (freshener|purif)|^(?!.*(facial|bath)).*sponge|surfactant/],
+  // Before food, so a coffee table is furniture.
+  ["Furniture", /\b(sofa|couch|(arm|dining|office|lounge|accent|side) ?chair|(coffee|dining|side|end|bedside|console) table|desk|dresser|book(case|shelf)|nightstand|bed ?frame|headboard|ottoman|stool|furniture)s?\b(?!.*(clean|polish|wax|spray|book\b))/],
   ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|(?<!(body|cleansing|bath) )\bmilk\b(?! (bag|bath))|juice|seasoning/],
   ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
   ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
-  ["Furniture", /\b(sofa|couch|(arm|dining|office|lounge|accent|side) ?chair|(coffee|dining|side|end|bedside|console) table|desk|dresser|book(case|shelf)|nightstand|bed ?frame|headboard|ottoman|stool|furniture)s?\b(?!.*(clean|polish|wax|spray))/],
   ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|repellent|zero waste/],
   ["Hair", /\bhair|shampoo|conditioner|scalp|pomade|\bcurl|styling|detangl|heat protectant|dry shampoo/],
   ["Face", /\bfac(e|ial)\b|moistur|serum|toner|cleanser|eye cream|exfoliat|sheet mask|mud mask|night cream|acne|blemish|\blip|skin ?care|scrub mask|retinol/],
