@@ -1,0 +1,233 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import http from "node:http"
+import { build, category, grouped } from "./data.mjs"
+import { createServer } from "./server.mjs"
+import { facets, wearSize } from "./facets.mjs"
+import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
+
+const uid = "example.com:1"
+const store = build({
+  origin: "test",
+  products: [
+    { product_uid: uid, source: "example.com", brand: "Example, LLC", name: "Rose Soap", price: "5.50", currency: "USD", source_url: "https://example.com/a", image_urls: [{ url: "https://example.com/a.jpg" }] },
+    { product_uid: "sustaimarket.com:2", source: "sustaimarket", brand: "Other", name: "Mug", product_type: "Kitchen", price: "9", image_urls: [] },
+    { product_uid: "example.com:3", source: "example.com", brand: "Example", maker: "Maker Co", sold_for_other_maker: true, name: "Resold Tea", image_urls: [] },
+  ],
+  details: [
+    { product_uid: uid, field: "claims", value: "vegan" },
+    { product_uid: uid, field: "claims", value: "organic" },
+    { product_uid: uid, field: "made_in", value: "Canada" },
+    { product_uid: uid, field: "description", value: "<b>raw</b>" },
+  ],
+  certifications: [
+    { site: "example.com", certification: "B Corp", certifier: "B Lab", scope: "company" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "ROSE soap" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Lemon Soap" },
+  ],
+  nameMatches: [
+    { site: "sustaimarket.com", brand: "Other", certification: "B Corp", certifier: "B Lab", scope: "company" },
+    { site: "sustaimarket.com", brand: "Other", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only" },
+  ],
+})
+
+const get = (productUid) => store.products.find((p) => p.uid === productUid)
+
+test("joins details and brand certifications, and drops unlisted fields", () => {
+  const p = get(uid)
+  assert.deepEqual(p.details, { claims: ["vegan", "organic"], made_in: "Canada" })
+  assert.deepEqual(p.certifications.map((c) => c.certification), ["B Corp"])
+  assert.equal(p.brand, "Example")
+})
+
+test("serves only this computer, read only", async (t) => {
+  const server = createServer(store, 0)
+  t.after(() => server.close())
+  await new Promise((r) => server.listen(0, "127.0.0.1", r))
+  const { port } = server.address()
+  const ask = (path, host = "localhost:0", method = "GET") =>
+    new Promise((ok) =>
+      http.request({ port, host: "127.0.0.1", path, method, headers: { host } }, (res) => {
+        let body = ""
+        res.on("data", (d) => (body += d)).on("end", () => ok({ status: res.statusCode, body }))
+      }).end(),
+    )
+  assert.equal((await ask("/api/products", "evil.example")).status, 403)
+  assert.equal((await ask("/api/products", "localhost:0", "POST")).status, 405)
+  assert.equal((await ask("/photo/..%2F..%2Fsecret")).status, 404)
+  assert.equal((await ask("/data.mjs")).status, 404)
+  assert.equal((await ask("/app.js")).status, 200)
+  const items = JSON.parse((await ask("/api/products")).body)
+  assert.equal(items.length, 3)
+  assert.deepEqual(items.find((i) => i.n === "Rose Soap").s, ["vegan", "organic"])
+  for (const body of [items, JSON.parse((await ask(`/api/product?id=${get("sustaimarket.com:2").id}`)).body)])
+    assert.doesNotMatch(JSON.stringify(body), /sustaimarket/i)
+})
+
+test("puts products in the narrowest matching category", () => {
+  const cases = {
+    "Dog Shampoo": "Pets", "Baby Lotion": "Baby and kids", "Beard Oil": "Shaving and beard", "Essential Oil": "Fragrance and candles",
+    "Hair Mask": "Hair", "Body Lotion": "Bath and body", "Face Serum": "Face", "Children's Dental Care": "Baby and kids",
+    "Menstrual Cup": "Period and intimate care", "Laundry Detergent Sheets": "Laundry and cleaning", "Floor Cleaner": "Laundry and cleaning",
+    "Bed Sheet Set": "Home and garden", "Water Bottle": "Kitchen and dining", "Lip Balm": "Face", "Mascara": "Makeup",
+  }
+  for (const [type, want] of Object.entries(cases)) assert.equal(category(type, ""), want, type)
+  assert.equal(category("", "Floor Cleaner - Safe for Babies and Pets"), "Laundry and cleaning")
+  assert.equal(category("", "Kid-Friendly Air Freshener"), "Laundry and cleaning")
+  assert.equal(category("", "Kids Shampoo, Safe for Sensitive Skin"), "Baby and kids")
+  assert.equal(category("", "Molly's Suds Laundry Powder"), "Laundry and cleaning")
+  assert.equal(category("TikTok Bundle", "Spray Sunscreen SPF 30"), "Sun care")
+  assert.equal(category("Sale", "Energy Burst Multi-Mineral Body Milk 200ml"), "Bath and body")
+  assert.equal(category("Apparel", "Leakproof Seamless Brief"), "Period and intimate care")
+  assert.equal(category("Water Bottle", "Leakproof Steel Bottle"), "Kitchen and dining")
+  assert.equal(category("Pet Waste Bag", "Leakproof Dog Waste Bags"), "Pets")
+  assert.equal(category("Lip Stain", ""), "Makeup")
+  assert.equal(category("Swedish Dish Cloth", ""), "Laundry and cleaning")
+  assert.equal(category("Zzz", "Zzz"), "Other")
+})
+
+test("never shows a shop's certification on another maker's product", () => {
+  const p = get("example.com:3")
+  assert.deepEqual([p.brand, p.soldBy, p.certifications], ["Maker Co", "Example", []])
+})
+
+test("keeps name-only matches apart from certifications", () => {
+  const p = get("sustaimarket.com:2")
+  assert.deepEqual(p.certifications, [])
+  assert.deepEqual(p.possibleMatches.map((c) => c.certification), ["B Corp"])
+})
+
+test("doesn't reveal a product's origin in its id or show a price without a currency", () => {
+  const p = get("sustaimarket.com:2")
+  assert.match(p.id, /^[0-9a-f]{16}$/)
+  assert.equal(p.price, null)
+  assert.equal(store.byId.size, store.products.length)
+})
+
+test("a certificate for one named product stays on that product", () => {
+  assert.deepEqual(get(uid).productCertifications.map((c) => c.certified_product), ["ROSE soap"])
+  assert.deepEqual(valuesRecord(get(uid)).e.sort(), ["bcorp", "epa"])
+  for (const other of ["example.com:3", "sustaimarket.com:2"]) {
+    assert.deepEqual(get(other).productCertifications, [])
+    assert.equal(valuesRecord(get(other)).e, undefined)
+  }
+})
+
+test("a company-wide record never counts as a product certificate", () => {
+  const p = { ...get(uid), productCertifications: [], certifications: [{ certification: "EPA Safer Choice" }] }
+  assert.equal(valuesRecord(p).e, undefined)
+})
+
+test("reads colors and single materials", () => {
+  assert.deepEqual(colors("Brief in Sage Green"), [["Sage Green", "#a3ad8a"]])
+  assert.deepEqual(colors("Soap", ["Star Signs", "Bubblegum Pink"]), [["Bubblegum Pink", "#f78fb8"]])
+  assert.deepEqual(colors("Made in Portugal"), [])
+  assert.deepEqual(madeOf("Soft cotton", ["100% organic cotton"]), ["cotton"])
+  assert.deepEqual(madeOf("", ["95% cotton", "5% elastane"]), ["cotton", "elastane"])
+  assert.deepEqual(madeOf("", ["55% linen, 45% bamboo"]), ["bamboo", "linen"])
+  assert.equal(madeOf("", ["39% polyester"]), null)
+  assert.equal(hasSynthetic("Nylon-free cotton"), false)
+  assert.equal(madeOf("Cotton with a polyester lining", ["100% cotton"]), null)
+  assert.equal(madeOf("Cotton", null), null)
+})
+
+test("reads claims in the name only when they cover the whole product", () => {
+  assert.deepEqual(nameClaims("Shampoo - Paraben, Sulfate & Silicone Free, Vegan"), ["paraben-free", "sulfate-free", "silicone-free", "vegan"])
+  assert.deepEqual(nameClaims("Iron in Vegetarian Capsules, Non-GMO"), ["non-GMO"])
+  assert.deepEqual(nameClaims("Vegan Leather Bag"), [])
+  assert.deepEqual(nameClaims("Not Vegan, Synthetic Fragrance Free"), [])
+  assert.deepEqual(nameClaims("Fragrance Mist, Cruelty-Free"), ["cruelty-free"])
+  const p = { ...get(uid), name: "Vegan Balm", details: { ingredients: "Olive Oil, Beeswax" } }
+  assert.equal(valuesRecord(p).s, undefined)
+})
+
+test("a product that names an animal ingredient is never counted as vegan", () => {
+  const claims = (name, claim = "vegan", ingredients) => valuesRecord({ ...get(uid), name, details: { claims: [claim], ingredients } }).s
+  for (const name of [
+    "Snail Cream", "Snail Gel", "Snail Gel Facial Serum", "Aloe Lips with Beeswax",
+    "Women's Multivitamin 40+ & Omega-3 Fish Oil", "Laundry Detergent & XL Wool Dryer Balls",
+    "Hydrolyzed Collagen", "Pro Collagen with Black Pearl",
+  ]) assert.equal(claims(name), undefined, name)
+  assert.equal(claims("Omega-3 Fish Oil", "vegetarian"), undefined)
+  assert.deepEqual(claims("Beeswax Balm", "vegetarian"), ["vegetarian"])
+  for (const name of ["Lip Tint - Honey", "Eyeshadow - Pearl", "Collagen Booster Serum", "Milk Makeup Primer", "Vegan Beeswax Alternative", "Steel Wool Pads", "Detergent, Gentle on Wool"])
+    assert.deepEqual(claims(name), ["vegan"], name)
+})
+
+test("uses the collected group for the category, and keeps a finer one that fits", () => {
+  assert.equal(grouped(["shoes"], "Other"), "Shoes")
+  assert.equal(grouped(["beauty"], "Hair"), "Hair")
+  assert.equal(grouped(["beauty"], "Pets"), "Bath and body")
+  assert.equal(grouped(["clothing", "baby_kids"], "Clothing", "Baby Romper"), "Baby and kids")
+  assert.equal(grouped(["cleaning", "baby_kids"], "Laundry and cleaning", "Floor Cleaner, Safe for Kids & Pets"), "Laundry and cleaning")
+  assert.equal(grouped(["sun", "baby_kids"], "Sun care", "Black Girl Sunscreen SPF 30"), "Sun care")
+  assert.equal(grouped(["home", "baby_kids"], "Home and garden", "Pebble Vegan Leather Mat"), "Baby and kids")
+  assert.equal(grouped(undefined, "Pets"), "Pets")
+})
+
+test("brings differently written sizes together, and prefers the ones in stock", () => {
+  assert.deepEqual(["6-12m", "6-12 mo.", "6-12 Months", "XXL", "Medium", "NB", "2T", "14-32"].map(wearSize), ["6-12 months", "6-12 months", "6-12 months", "2XL", "M", "Newborn", "2T", null])
+  const read = (category, details) => facets({ category, name: "Thing", details })
+  assert.deepEqual(read("Clothing", { clothing_size: ["S", "M", "L"], sizes_available: ["M"] }).clothing_size, ["M"])
+  assert.deepEqual(read("Shoes", { shoe_size: ["US 7 | EU 38"] }).shoe_size, ["US 7"])
+  assert.deepEqual(read("Hair", { hair_type: ["curly", "coily"], spf: { spf: 30, original: "SPF 30" } }), { hair_type: ["Curly or coily"], spf: ["SPF 30 to 49"] })
+  assert.deepEqual(read("Kitchen and dining", { dishwasher_safe: "yes", microwave_safe: "no" }).features, ["Dishwasher safe"])
+  assert.equal(read("Clothing", { length: { inches: 40, original: '40" long' } }).length, undefined)
+})
+
+test("a price of 0 and a missing maker are shown as unknown", () => {
+  const { products: [p] } = build({
+    products: [{ product_uid: "example.com:9", brand: "Shop", maker: null, sold_for_other_maker: true, name: "Lid", price: 0, image_urls: [] }],
+    details: [], certifications: [],
+  })
+  assert.equal(p.price, null)
+  assert.equal(p.brand, null)
+  assert.equal(p.soldBy, "Shop")
+})
+
+test("reads category details from collected fields first, then the name", () => {
+  const read = (category, name, details = {}) => facets({ category, name, details })
+  assert.deepEqual(read("Clothing", "Tee", { size: ["S", "xxl", "90 Count"] }).clothing_size, ["S", "2XL"])
+  assert.deepEqual(read("Hair", "Rosemary Shampoo for Curly Hair - 2 Pack, 12 oz"), {
+    pack_count: ["2 to 3"], scent: ["Mint and eucalyptus"], hair_type: ["Curly or coily"], size_group: ["Regular, up to 12 oz"],
+  })
+  assert.deepEqual(read("Vitamins and wellness", "Zinc Gummies - 90 Count").serving_count, ["61 to 120"])
+  assert.deepEqual(read("Mouth care", "Mint Toothpaste - Fluoride-Free").fluoride, ["No fluoride"])
+  assert.deepEqual(read("Furniture", "Oak Desk", { room: ["Office"], width: { inches: 24.5, original: "62 cm" } }), { room: ["Office"], width: 24.5 })
+  assert.deepEqual(read("Laundry and cleaning", "Dry Skin Soap"), {})
+  assert.equal(category("Dining Table", ""), "Furniture")
+  assert.equal(category("Furniture Cleaners & Polish", ""), "Other")
+})
+
+test("lists where to buy, never Sustaimarket", () => {
+  assert.deepEqual(get(uid).shops, [{ seller: "Example", seller_type: "brand", url: "https://example.com/a" }])
+  assert.deepEqual(get("sustaimarket.com:2").shops, [])
+  const built = build({
+    origin: "test", certifications: [], products: [{ product_uid: "a.com:1", source: "a.com", brand: "A", name: "Soap", source_url: "https://a.com/1" }],
+    details: [{ product_uid: "a.com:1", field: "where_to_buy", value: [
+      { seller: "Amazon", seller_type: "amazon", url: "https://www.amazon.com/dp/1" },
+      { seller: "Sustaimarket", seller_type: "retailer", url: "https://sustaimarket.com/x" },
+      { seller: "Odd", seller_type: "retailer", url: "javascript:alert(1)" },
+    ] }],
+  })
+  assert.deepEqual(built.products[0].shops.map((s) => s.seller), ["Amazon"])
+})
+
+test("new brands use the brand's own launch date", () => {
+  assert.equal(valuesRecord({ ...get(uid), details: { brand_launched: "2025-07" } }).y, 2025.5)
+  assert.equal(valuesRecord(get(uid)).y, undefined)
+})
+
+test("a close product name is only a possible match", () => {
+  const product = (id, name) => ({ product_uid: `b.com:${id}`, source: "b.com", brand: "B", name, source_url: `https://b.com/${id}` })
+  const built = build({
+    origin: "test", details: [], products: [product(1, "Bathroom Cleaner Starter Set"), product(2, "Bathroom Cleaner Tablet Refills")],
+    certifications: [{ site: "b.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Bathroom Cleaner Starter Set" }],
+  })
+  const [set, refills] = ["Starter Set", "Tablet Refills"].map((end) => built.products.find((p) => p.name.endsWith(end)))
+  assert.equal(set.productCertifications.length, 1)
+  assert.deepEqual(set.possibleMatches, [])
+  assert.deepEqual(refills.productCertifications, [])
+  assert.equal(refills.possibleMatches[0].close_name, true)
+  assert.equal(valuesRecord(refills).e, undefined)
+})

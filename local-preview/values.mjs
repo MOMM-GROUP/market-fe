@@ -1,0 +1,181 @@
+// Turns a catalog product into the short record the values map, quiz and filters use.
+import { facets } from "./facets.mjs"
+
+// Which evidence counts for what is in public/rules.js. This file only decides which evidence a product has.
+
+const COLOR_WORDS = {
+  black: "#1b1b1d", charcoal: "#3f4347", grey: "#8d9196", gray: "#8d9196", silver: "#bfc3c7", white: "#ffffff",
+  offwhite: "#f4efe3", cream: "#f3e7cd", ivory: "#f6eedb", porcelain: "#efece6", cloud: "#e6e8e8", beige: "#d9c4a0",
+  sand: "#d8c19a", tan: "#c69c6d", brown: "#7a5033", cocoa: "#6d4a38", clay: "#b8755a", terracotta: "#b8603f",
+  rust: "#a4502f", red: "#c22a2f", burgundy: "#6e1f2f", coral: "#f0725c", peach: "#f6b48f", orange: "#e98532",
+  butter: "#f5e2a0", lemon: "#f4e04d", yellow: "#f2c833", mustard: "#c9982b", gold: "#c9a24a", olive: "#77773a",
+  sage: "#a3ad8a", mint: "#a8dcc0", green: "#4c8b57", emerald: "#12805c", teal: "#1f7f83", turquoise: "#3cbcc0",
+  seafoam: "#9fd8c4", seaglass: "#a9cfc0", blue: "#3b6fb6", navy: "#1f2d4f", sapphire: "#1f4aa0", sky: "#93c4e6",
+  periwinkle: "#99a5dc", purple: "#77499c", amethyst: "#8a62b0", lavender: "#b9a6d8", lilac: "#c5a9d6",
+  mauve: "#a9808f", plum: "#6b3357", pink: "#ee9dba", fuchsia: "#cf2f86", rose: "#d98a93", blush: "#ebbdb4",
+  nude: "#dbb59b", copper: "#b06a43", bronze: "#93683b", jade: "#4fa07f",
+}
+const COLOR_PHRASES = {
+  "bubblegum pink": "#f78fb8", "terracotta brown": "#a15d43", "himalayan pink": "#e8a9a0", "volcanic black": "#262527",
+  "seafoam green": "#9fd8c4", "bright coral": "#ff6f55", "light yellow": "#f8eb9f", "desert blush": "#d8a08c",
+  "pastel pink": "#f6c9d5", "light brown": "#b08a65", "light green": "#b6d7a6", "olive green": "#77773a",
+  "dark brown": "#4d3323", "dark green": "#2a5a3c", "sage green": "#a3ad8a", "lime green": "#a6cf3f",
+  "dusty pink": "#cf9a9b", "dusty rose": "#c28586", "light pink": "#f7cdd8", "light blue": "#b2d3ea",
+  "light grey": "#cfd2d4", "ocean blue": "#2a6e9c", "mist grey": "#bcc3c6", "cool grey": "#a3a9b1",
+  "warm grey": "#a89f94", "dark blue": "#22386b", "dark grey": "#55595d", "rose gold": "#c98d7b",
+  "baby blue": "#bcd9ee", "hot pink": "#ec3b8b", "red clay": "#a9553f", "sky blue": "#93c4e6",
+  "off white": "#f4efe3", "dawn sky": "#e5b7b0",
+}
+// Longest phrase first, so "bubblegum pink" wins over "pink".
+const PHRASES = Object.keys(COLOR_PHRASES).sort((a, b) => b.length - a.length)
+
+const list = (v) => (v == null ? [] : [v].flat().map(String))
+const text = (v) => list(v).join(", ")
+
+export function colors(name, stated) {
+  // Without a color field, only a clear ending such as "Brief in Sage Green" counts.
+  const from = list(stated).length ? list(stated) : [/\bin ([A-Z][\w ]+)$/.exec(name || "")?.[1] || ""]
+  const found = new Map()
+  for (const part of from.flatMap((s) => s.split(/[;/|&]| - /))) {
+    const label = part.trim()
+    const low = label.toLowerCase()
+    const phrase = PHRASES.find((k) => low.includes(k))
+    const word = (low.match(/[a-z]+/g) || []).filter((w) => Object.hasOwn(COLOR_WORDS, w)).at(-1)
+    const hex = COLOR_PHRASES[phrase] || COLOR_WORDS[word]
+    if (hex && label.length < 40) found.set(label, hex)
+  }
+  return [...found].slice(0, 8)
+}
+
+const FIBERS = [
+  ["cotton", /cotton/], ["silk", /\bsilk/], ["wool", /\bwool/], ["linen", /linen|flax/], ["hemp", /hemp/],
+  ["bamboo", /bamboo/], ["viscose, modal or lyocell", /lyocell|tencel|modal|viscose|rayon/], ["polyester", /polyester/],
+  ["nylon", /nylon|polyamide/], ["elastane", /elastane|spandex|lycra/], ["silicone", /silicone/],
+  ["wood", /\bwood(?!.*pulp)|timber/], ["steel", /stainless/], ["glass", /\bglass/],
+  ["plastic", /plastic(?![- ]free)|polypropylene|\btpe\b|\bpet\b/],
+]
+// A plain material name from the collected list: "organic cotton" and "recycled cotton" are both cotton.
+const plainMaterial = (m) => {
+  const s = m.toLowerCase().replace(/^(organic|recycled|reclaimed|merino|natural) /, "")
+  if (/bamboo/.test(s)) return "bamboo"
+  if (/^(viscose|modal|lyocell)$/.test(s)) return "viscose, modal or lyocell"
+  return s === "stainless steel" || s === "carbon steel" ? "steel" : s
+}
+export const materialNames = (v) => [...new Set(list(v).map(plainMaterial))].sort()
+const stated = (materials, percentages) =>
+  `${text(percentages)} ; ${text(materials)}`
+    .toLowerCase()
+    .replace(/packaging:.*|free (?:of|from)[^.;\n]*|(silicone|plastic|latex|polyester|nylon)[- ]free/g, "")
+const fibers = (s) => FIBERS.filter(([, re]) => re.test(s)).map(([k]) => k)
+// Everything a product is made of, or null unless the percentages cover all of it and no other material is named.
+export function madeOf(materials, percentages) {
+  const parts = list(percentages).flatMap((s) => s.toLowerCase().split(/[,;/|&+]/)).filter((s) => /\d\s*%/.test(s))
+  const total = parts.reduce((n, s) => n + Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]), 0)
+  if (total < 99 || parts.some((s) => fibers(s).length !== 1)) return null
+  const known = new Set(parts.flatMap(fibers))
+  return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
+}
+const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane/
+export const hasSynthetic = (materials, percentages) => SYNTHETIC.test(stated(materials, percentages))
+
+// These are about one product, so a company-wide record never counts for them.
+const PRODUCT_CERTIFICATES = [["epa", /^EPA Safer Choice/i], ["nsfsport", /^NSF Certified for Sport/i]]
+const CERTIFICATES = [
+  ["usda", /^USDA Organic/i], ["bcorp", /^B Corp/i], ["madesafe", /^MADE SAFE/i],
+  ["ewg", /^EWG Verified/i], ["gots", /^(GOTS|Global Organic Textile)/i], ["peta", /^PETA/i],
+]
+function evidence(p) {
+  const d = p.details
+  const found = new Set()
+  for (const c of p.productCertifications) for (const [k, re] of PRODUCT_CERTIFICATES) if (re.test(c.certification)) found.add(k)
+  for (const c of p.certifications) for (const [k, re] of CERTIFICATES) if (re.test(c.certification)) found.add(k)
+  const packaging = text(d.packaging_material).toLowerCase()
+  if (/\bfsc\b/i.test([packaging, text(d.materials), text(d.packaging)].join(" "))) found.add("fscsay")
+  if (d.packaging_recyclable) found.add("recyclable")
+  if (d.packaging_refillable) found.add("refill")
+  if (/recycled|\bpcr\b/.test(packaging)) found.add("pkrec")
+  const owner = text(d.ownership_claim)
+  if (/\b(wom[ae]n|female)/i.test(owner)) found.add("women")
+  if (/indigenous/i.test(owner)) found.add("indigenous")
+  if (/family/i.test(owner)) found.add("family")
+  if (/veteran/i.test(owner)) found.add("veteran")
+  if (/\bblack\b/i.test(owner)) found.add("black")
+  if (/lgbt/i.test(owner)) found.add("lgbt")
+  if (d.testing_mark_claimed) found.add("testsay")
+  return [...found]
+}
+
+function rating(r) {
+  const count = Number(r?.count)
+  const average = (Number(r?.average) / (Number(r?.scale) || 5)) * 5
+  return count > 0 && average > 0 && average <= 5 ? [Math.round(average * 10) / 10, count] : null
+}
+
+// The brand's own launch or founding date, as a number such as 2025.75. Never the date it was collected.
+function launched(v) {
+  const [, year, month] = /^(\d{4})(?:-(\d{2}))?/.exec(String(v ?? "")) || []
+  return year ? Number(year) + (Number(month || 1) - 1) / 12 : null
+}
+
+// Claims written in the product's own name, such as "Vegan, Paraben & Sulfate Free".
+const FREE = {
+  paraben: "paraben-free", sulfate: "sulfate-free", phthalate: "phthalate-free", silicone: "silicone-free", gluten: "gluten-free",
+  bpa: "BPA-free", pfas: "PFAS-free", "palm oil": "palm-oil-free", plastic: "plastic-free", fragrance: "fragrance-free", cruelty: "cruelty-free",
+}
+// In a list, "free" can come after several other words, but only other things to leave out.
+const LISTED = `(?:${Object.keys(FREE).join("|").replaceAll(" ", "[- ]")}|soy|dairy|sugar|alcohol|dye|oil|talc|aluminum|gmo|nut|latex|toxin|chemical)s?`
+const IN_NAME = [
+  ...Object.entries(FREE).map(([word, claim]) => {
+    const w = `(?<!(?:synthetic|artificial)[- ])\\b${word.replace(" ", "[- ]")}s?`
+    return [claim, new RegExp(`${w}(?:(?:[\\s,&/+-]|\\band\\b|\\bor\\b)+${LISTED})*[- ]free\\b|\\b(?:no|without) ${word}s?\\b`, "i")]
+  }),
+  ["unscented", /\bunscented\b/i],
+  ["non-GMO", /\bnon[- ]?gmo\b/i],
+  // "Vegan leather" or "vegetarian capsules" describe one part, not the whole product.
+  ...["vegan", "vegetarian"].map((w) => [w, new RegExp(`(?<!\\b(?:non|not)[- ])\\b${w}\\b(?! (?:v?caps|capsule|softgel|leather|collagen|keratin|silk|suede|down)s?)`, "i")]),
+]
+export const nameClaims = (name) => IN_NAME.filter(([, re]) => re.test(name || "")).map(([claim]) => claim)
+// A listing that names one of these isn't counted as vegan, or as vegetarian for the first group, whatever else it says.
+const NOT_IF = " (?:free|alternative|substitute|booster|boosting)"
+const KILLED = "snail|fish oil|krill|cod liver|gelatin|tallow|carmine|cochineal|(?:hydrolyzed|marine|bovine) collagen"
+const TAKEN = "beeswax|cera alba|lanolin|propolis|royal jelly|bee pollen|goat'?s? milk|(?<!(?:steel|glass|rock|on|for) )wool"
+const names = (words) => new RegExp(`(?<!(?:vegan|vegetarian|no|without|not|faux) )\\b(?:${words})\\b(?!${NOT_IF})`, "i")
+const FROM_KILLED = names(KILLED)
+const ANIMAL_IN_LIST = names(`${KILLED}|${TAKEN}|honey|(?<!lime )pearl`)
+// In a name, honey and pearl are usually a shade, scent or flavor, so they need more to go on.
+const ANIMAL_IN_NAME = names(`${KILLED}|${TAKEN}|(?:manuka|raw) honey|pearl (?:powder|extract)|collagen with (?:black )?pearl`)
+const ANIMAL_MATERIAL = /^(leather|suede|wool|merino wool|cashmere|alpaca|silk|down|beeswax)$/i
+function trueClaims(claims, name, ingredients, materials) {
+  const animal = materials.some((m) => ANIMAL_MATERIAL.test(m)) || ANIMAL_IN_LIST.test(ingredients) || ANIMAL_IN_NAME.test(name)
+  const killed = FROM_KILLED.test(ingredients) || FROM_KILLED.test(name)
+  return claims.filter((c) => !(c === "vegan" && animal) && !(c === "vegetarian" && killed))
+}
+
+// The diet field repeats some claims in other words.
+const DIET_CLAIMS = { vegan: "vegan", vegetarian: "vegetarian", "gluten-free": "gluten-free", "non-gmo": "non-GMO" }
+const FAMILY = { gray: "Grey" }
+const COUNTRY = { US: "United States", USA: "United States", England: "United Kingdom" }
+
+export function valuesRecord(p) {
+  const d = p.details
+  const stated = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
+  const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
+  const claims = trueClaims([...new Set([...stated, ...diet, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
+  const whole = madeOf(d.materials, d.material_percentages)
+  const record = {
+    id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
+    p: p.price, u: p.price == null ? null : p.currency,
+    e: evidence(p), s: claims,
+    k: colors(p.name, list(d.colors_available).length ? d.colors_available : d.color),
+    cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
+    // ox: the percentages cover everything it is made of. Otherwise o is only what the listing names.
+    o: whole || materialNames(d.material), ox: whole ? 1 : null, r: rating(d.rating),
+    w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
+    i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
+    sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), d.material_percentages) || null,
+    sh: [...new Set(p.shops.map((s) => s.seller_type))],
+  }
+  // Empty values are left out: most products have few details, and the list is long.
+  for (const k in record) if (record[k] == null || record[k].length === 0 || (k === "f" && !Object.keys(record.f).length)) delete record[k]
+  return record
+}
