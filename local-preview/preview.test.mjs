@@ -72,6 +72,9 @@ test("puts products in the narrowest matching category", () => {
     "Bed Sheet Set": "Home and garden", "Water Bottle": "Kitchen and dining", "Lip Balm": "Face", "Mascara": "Makeup",
   }
   for (const [type, want] of Object.entries(cases)) assert.equal(category(type, ""), want, type)
+  assert.equal(category("", "Floor Cleaner - Safe for Babies and Pets"), "Laundry and cleaning")
+  assert.equal(category("", "Kid-Friendly Air Freshener"), "Laundry and cleaning")
+  assert.equal(category("", "Kids Shampoo, Safe for Sensitive Skin"), "Baby and kids")
   assert.equal(category("", "Molly's Suds Laundry Powder"), "Laundry and cleaning")
   assert.equal(category("TikTok Bundle", "Spray Sunscreen SPF 30"), "Sun care")
   assert.equal(category("Sale", "Energy Burst Multi-Mineral Body Milk 200ml"), "Bath and body")
@@ -155,7 +158,10 @@ test("uses the collected group for the category, and keeps a finer one that fits
   assert.equal(grouped(["shoes"], "Other"), "Shoes")
   assert.equal(grouped(["beauty"], "Hair"), "Hair")
   assert.equal(grouped(["beauty"], "Pets"), "Bath and body")
-  assert.equal(grouped(["clothing", "baby_kids"], "Clothing"), "Baby and kids")
+  assert.equal(grouped(["clothing", "baby_kids"], "Clothing", "Baby Romper"), "Baby and kids")
+  assert.equal(grouped(["cleaning", "baby_kids"], "Laundry and cleaning", "Floor Cleaner, Safe for Kids & Pets"), "Laundry and cleaning")
+  assert.equal(grouped(["sun", "baby_kids"], "Sun care", "Black Girl Sunscreen SPF 30"), "Sun care")
+  assert.equal(grouped(["home", "baby_kids"], "Home and garden", "Pebble Vegan Leather Mat"), "Baby and kids")
   assert.equal(grouped(undefined, "Pets"), "Pets")
 })
 

@@ -49,7 +49,11 @@ async function fromSupabase(connectionString) {
       last = rows.at(-1).product_uid
     }
     const details = (
-      await db.query("select product_uid, field, value from catalog.preview_product_details order by product_uid, field")
+      await db.query(
+        // Only the fields the preview uses, so starting takes less time.
+        "select product_uid, field, value from catalog.preview_product_details where field = any($1) order by product_uid, field",
+        [[...DETAIL_FIELDS]],
+      )
     ).rows
     const certifications = (
       await db.query(
@@ -143,7 +147,7 @@ const DETAIL_FIELDS = new Set([
 // Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
 export const CATEGORY_RULES = [
   ["Pets", /\b(dog|cat|pet|puppy|kitten|animal)s?\b/],
-  ["Baby and kids", /\b(bab(y|ies)|kids?|child(ren)?('s)?|toddler|infant|diapers?|crib|swaddle|pacifier|nursing|teeth(er|ing)|toys?)\b/],
+  ["Baby and kids", /\b(bab(y|ies)|kids?|child(ren)?('s)?|toddlers?|infants?|diapers?|crib|swaddle|pacifier|nursing|teeth(er|ing)|toys?)\b/],
   ["Period and intimate care", /^(reusable - )?(cup|disc)$|tampon|menstrual|^period|period (cup|under|pant)|feminine|vaginal|panty liner|\bintimate|\bliners\b|menopause supp/],
   ["Shaving and beard", /beard|mustache|shav(e|ing)|razor|ingrown|grooming/],
   ["Mouth care", /tooth|teeth|dental|floss|mouthwash|\boral\b|tongue/],
@@ -180,10 +184,23 @@ const find = (rules, text) => rules.find(([, re]) => re.test(text))?.[0]
 // In names, "vitamin" and "mineral" usually describe a cream or makeup rather than a supplement.
 const byName = (name) => find(CATEGORY_RULES, name.replace(/\b(multi-?)?(vitamin|mineral)s?\b(?! (gumm|cap|tab|soft))/g, ""))
 
+// "Safe for kids" or "pet-friendly" says who may be near it, not who it is for.
+const WHO = "(?:the )?(?:whole |entire )?(?:kids?|bab(?:y|ies)|child(?:ren)?|toddlers?|infants?|pets?|dogs?|cats?|famil(?:y|ies)|girls?|boys?|adults?)"
+const AROUND = new RegExp(
+  `\\b(?:safe|gentle|suitable|great|perfect|good|ideal|fun|non-?toxic)(?: enough)? (?:for|around|with|on) ${WHO}(?:(?:,| &| and| or|/)+ ?${WHO})*\\b|\\b${WHO}(?:(?: &| and|/) ?${WHO})*[- ](?:safe|friendly)\\b`,
+  "g",
+)
+const withoutAround = (text) => text.replace(AROUND, " ")
+// Not "girl" or "boy" alone, which are often part of a brand or shade name.
+const FOR_KIDS =
+  /bab(y|ies)|kid[sz]?\b|child|toddler|infant|totz|\b(boy|girl)(s'|'s)|\bplay (couch|cube|tent|mat)|footie|rattle|diaper|teeth(er|ing)|nursery|feeding|\bcrib|swaddle|stroller|newborn|soft toy|cuddly toy|toy story|play food|crayons|bebe|plush$|plush (bunny|toy|bear)|(bear|bunny|dog|cat) plush/
+// "Black Girl Sunscreen", "Plush towels", "toy-safe lubricant".
+const NOT_KIDS = /\bgirls?\b|\bboys?\b|\bblush\b|\bplush|\blube|lubric/
+
 // The shop's own product type is the better clue; the name is used when the type says little.
 export function category(rawType, rawName) {
   const type = (rawType || "").trim().toLowerCase()
-  const name = (rawName || "").toLowerCase()
+  const name = withoutAround((rawName || "").toLowerCase())
   if (/tampon|menstrual|vaginal|leakproof.*(brief|underwear|hipster|bikini|boyshort|thong|high.?waist)/.test(name)) return "Period and intimate care"
   const byType = find(TYPE_FIXES, type) || find(CATEGORY_RULES, type)
   return (VAGUE_TYPE.test(type) ? byName(name) || byType : byType || byName(name)) || "Other"
@@ -198,9 +215,14 @@ const GROUPS = {
   cleaning: ["Laundry and cleaning"], kitchen: ["Kitchen and dining"], craft: ["Crafts"], books: ["Books and paper"],
   home: ["Home and garden", "Fragrance and candles", "Furniture"], beauty: BEAUTY,
 }
-export function grouped(groups, own) {
+export function grouped(groups, own, name = "") {
   // A product can be in two groups. Pets and babies come first, as they do above.
-  const group = Object.keys(GROUPS).find((g) => [groups || []].flat().includes(g))
+  // "baby_kids" may only come from a phrase or a brand name. Then the product's other group is the right one.
+  const all = [groups || []].flat()
+  const full = name.toLowerCase().replace(/’/g, "'")
+  const plain = withoutAround(full)
+  const kids = all.length < 2 || FOR_KIDS.test(plain) || (plain === full && !NOT_KIDS.test(plain))
+  const group = Object.keys(GROUPS).find((g) => all.includes(g) && (g !== "baby_kids" || kids))
   return !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
 }
 
@@ -269,7 +291,7 @@ export function build(raw) {
       brand: resold ? brandName(p.maker) : brandName(p.brand),
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
-      category: grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name)),
+      category: grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || ""),
       type: String(p.product_type || "").trim() || null,
       // Sustaimarket is closing and gives no currency, so its prices would mislead.
       // A price of 0 means it was missing, not free.
@@ -303,7 +325,9 @@ export function build(raw) {
     return out
   })
   // Products with photos and details first, so the shop opens on the most complete ones.
-  products.sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name))
+  const points = new Map(products.map((p) => [p, score(p)]))
+  const { compare } = new Intl.Collator("en")
+  products.sort((a, b) => points.get(b) - points.get(a) || compare(a.name, b.name))
   return { origin: raw.origin, loadedAt: new Date().toISOString(), products, byId: new Map(products.map((p) => [p.id, p])) }
 }
 const score = (p) => (p.images.length ? 1 : 0) + Math.min(Object.keys(p.details).length, 8)
