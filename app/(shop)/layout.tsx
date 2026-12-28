@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { Shop } from "@/components/shop"
 import { catalogInfo } from "@/lib/shop/catalog"
 
@@ -12,9 +12,7 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
           Private preview. These products haven&rsquo;t all been reviewed yet.
         </p>
       )}
-      <Suspense>
-        <Shop>{children}</Shop>
-      </Suspense>
+      <Shop>{children}</Shop>
     </>
   )
 }
