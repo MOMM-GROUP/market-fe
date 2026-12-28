@@ -63,3 +63,15 @@ test("stops before writing a name visitors must not see, and keeps other people'
   assert.throws(() => write(publicCatalog(raw), other), /other files/)
   assert.ok(fs.existsSync(path.join(other, "keep.txt")))
 })
+
+test("saved Sustaimarket photos are copied under the product's id", () => {
+  const from = fs.mkdtempSync(path.join(os.tmpdir(), "photos-"))
+  fs.writeFileSync(path.join(from, "4.jpg"), "photo")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-"))
+  const c = publicCatalog(raw, { photos: fs.readdirSync(from) })
+  write(c, dir, from)
+  const { id, images } = all(c).find((p) => p.brand === "Third")
+  assert.deepEqual(images, [`/catalog/photo/${id}.jpg`])
+  assert.equal(c.list.find((r) => r.id === id).im, images[0])
+  assert.equal(fs.readFileSync(path.join(dir, "photo", `${id}.jpg`), "utf8"), "photo")
+})

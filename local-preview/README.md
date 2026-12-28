@@ -42,6 +42,6 @@ The connection to Supabase is encrypted. To also check the server's certificate,
 - `p/<first 3 characters of the id>.json`: the full products whose ids start that way.
 - `info.json`: when it was built, how many products, whether it is private, and the categories with their file names and counts.
 
-Only products with `show_on_site` set to true are written. If the database view doesn't have that column, nothing is written. `--private` includes unapproved products, for a copy behind a sign-in. The certificate lists visitors may see are named in `SHOWN` at the top of the script. Git ignores `public/catalog`.
+Only products with `show_on_site` set to true are written. If the database view doesn't have that column, nothing is written. `--private` includes unapproved products, for a copy behind a sign-in. `--photos <folder>` copies the saved Sustaimarket photos into `photo/`, named by product id. If they will be hosted elsewhere, add `--photo-url <address>` and upload that folder there. The certificate lists visitors may see are named in `SHOWN` at the top of the script. Git ignores `public/catalog`.
 
 This repository is public, so never commit catalog data or logins here.
