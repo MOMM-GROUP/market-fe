@@ -65,6 +65,10 @@ const PERSONAL = new Set(["Bath and body", "Hair", "Face", "Sun care", "Shaving 
 const SCENTED = new Set(["Bath and body", "Hair", "Face", "Sun care", "Shaving and beard", "Fragrance and candles", "Laundry and cleaning", "Pets", "Gifts and sets"])
 const EATEN = new Set(["Vitamins and wellness", "Food and drink", "Mouth care"])
 
+// In ounces, as pots are sold by the quart: 32 oz.
+const HOLDS = [
+  [16, "Up to 16 oz"], [32, "17 to 32 oz"], [96, "Over 1 to 3 quarts"], [192, "Over 3 to 6 quarts"], [Infinity, "Over 6 quarts"],
+]
 const SIZES = [[3.4, "Travel, up to 3.4 oz"], [12, "Regular, up to 12 oz"], [Infinity, "Large, over 12 oz"]]
 
 // What a listing's name tells us, for the category it is in.
@@ -100,7 +104,7 @@ function fromName(name, category) {
   }
   const oz = ounces(n)
   if (oz && PERSONAL.has(category)) out.size_group = [range(oz, SIZES)]
-  if (oz && is("Kitchen and dining") && /bottle|tumbler|mug|cup/.test(n)) out.capacity = [range(oz, [[16, "Up to 16 oz"], [32, "17 to 32 oz"], [Infinity, "Over 32 oz"]])]
+  if (oz && is("Kitchen and dining") && /bottle|tumbler|mug|cup/.test(n)) out.capacity = [range(oz, HOLDS)]
   const count = is("Vitamins and wellness") && number(/(\d+)\s*(?:count|ct|capsules|softgels|tablets|gummies|caplets|caps|chews)\b/, n)
   if (count) out.serving_count = [range(count, [[30, "Up to 30"], [60, "31 to 60"], [120, "61 to 120"], [Infinity, "Over 120"]])]
   const loads = is("Laundry and cleaning") && number(/(\d+)\s*loads?\b/, n)
@@ -111,10 +115,10 @@ function fromName(name, category) {
 // Fields that hold one or more plain words. Each spelling that means the same thing is brought together in SAME.
 const WORDS = `gender_or_audience garment_type fit length sleeve neckline rise pattern shoe_width occasion room bed_size firmness finish
   indoor_outdoor shape seats skin_type hair_type skin_concern shade form dietary roast animal life_stage pet_size diaper_size metal
-  stone ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
-export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time".split(" ")]
+  stone coating ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
+export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time oven_max_temperature warranty".split(" ")]
 export const MEASURED = ["width", "depth", "height"]
-const YES = { dishwasher_safe: "Dishwasher safe", microwave_safe: "Microwave safe", oven_safe: "Oven safe", leakproof: "Leakproof", insulated: "Insulated" }
+const YES = { dishwasher_safe: "Dishwasher safe", microwave_safe: "Microwave safe", oven_safe: "Oven safe", leakproof: "Leakproof", insulated: "Insulated", induction: "Works on induction" }
 export const COLLECTED_YES = Object.keys(YES)
 
 const same = (o) => Object.fromEntries(Object.entries(o).flatMap(([to, from]) => from.split(", ").map((f) => [f, to])))
@@ -166,16 +170,25 @@ const within = (values, steps) => good(values.map(Number)).map((n) => range(n, s
 const inner = (v, key) => [v ?? []].flat().map((x) => x?.[key])
 const firstNumber = (v) => list(v).map((x) => /\d+/.exec(x)?.[0])
 
+// How long the maker stands behind it: "lifetime guarantee", "25 year warranty".
+const promise = (v) => {
+  if (/life/i.test(v)) return "Lifetime"
+  const years = /(\d+)[ -]?(?:years?|yrs?)\b/i.exec(v)?.[1]
+  return years ? (years < 10 ? "Under 10 years" : "10 years or more") : null
+}
+
 // Fields that hold numbers or amounts, sorted into a few ranges.
 const SPF = [[29, "SPF 15 to 29"], [49, "SPF 30 to 49"], [Infinity, "SPF 50 and up"]]
 const AMOUNTS = {
   spf: (v) => within(inner(v, "spf"), SPF),
-  capacity: (v) => within(inner(v, "fl_oz"), [[16, "Up to 16 oz"], [32, "17 to 32 oz"], [Infinity, "Over 32 oz"]]),
+  capacity: (v) => within(inner(v, "fl_oz"), HOLDS),
   pack_count: (v) => within(firstNumber(v).filter((n) => n > 1), [[3, "2 to 3"], [9, "4 to 9"], [Infinity, "10 or more"]]),
   serving_count: (v) => within(firstNumber(v), [[30, "Up to 30"], [60, "31 to 60"], [120, "61 to 120"], [Infinity, "Over 120"]]),
   loads: (v) => within(firstNumber(v), [[32, "Up to 32"], [64, "33 to 64"], [Infinity, "65 or more"]]),
   thread_count: (v) => within(firstNumber(v), [[399, "Under 400"], [799, "400 to 799"], [Infinity, "800 and up"]]),
   burn_time: (v) => within(inner(v, "hours_max"), [[30, "Up to 30 hours"], [50, "31 to 50 hours"], [Infinity, "Over 50 hours"]]),
+  oven_max_temperature: (v) => within(firstNumber(v), [[499, "Up to 499°F"], [599, "500 to 599°F"], [Infinity, "600°F and up"]]),
+  warranty: (v) => good(list(v).map(promise)),
   heel_height: (v) => within(inner(v, "inches"), [[1, "Up to 1 inch"], [2, "1 to 2 inches"], [Infinity, "Over 2 inches"]]),
   inseam: (v) => good(inner(v, "inches")).map((n) => `${n} inches`),
   waist: (v) => good(inner(v, "inches")).map((n) => `${n} inches`),
