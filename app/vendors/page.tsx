@@ -271,7 +271,7 @@ export default function VendorsPage() {
                     <Badge className="bg-orange-100 text-orange-700 border-orange-200">Growth & Insights</Badge>
                   </td>
                   <td className="p-4 text-sm text-muted-foreground">
-                    AI matching, authentic partnerships, values alignment, performance tracking
+                    Values-based matching, authentic partnerships, performance tracking
                   </td>
                 </tr>
 
@@ -288,7 +288,7 @@ export default function VendorsPage() {
                     <Badge className="bg-orange-100 text-orange-700 border-orange-200">Growth & Insights</Badge>
                   </td>
                   <td className="p-4 text-sm text-muted-foreground">
-                    Performance tracking, HEART insights, industry benchmarks, FREE vendor dashboard
+                    Performance tracking, shopper values insights, industry benchmarks, FREE vendor dashboard
                   </td>
                 </tr>
 
