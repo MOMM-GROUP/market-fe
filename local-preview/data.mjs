@@ -6,6 +6,7 @@ import path from "node:path"
 import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
 import { mergeSizes } from "./sizes.mjs"
+import { colors } from "./values.mjs"
 
 const ENV_FILE = process.env.MOMM_PREVIEW_ENV || path.join(os.homedir(), ".momm-preview/preview.env")
 const EXPORT_DIR =
@@ -133,7 +134,7 @@ function fromFiles() {
   const csv = (re) => (newest(re) ? fs.readFileSync(path.join(EXPORT_DIR, newest(re)), "utf8") : "")
   const hidden = new Set(csv(/^batch1_details_suggest_hide_.*\.csv$/).match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
   const removed = new Set(csv(/^batch1_claims_removed_.*\.csv$/).split("\n").map((l) => l.split(",").slice(0, 3).join()))
-  const brandSites = latest(/^batch\d+_products(_own|_resold)?_slim_.*\.jsonl\.gz$/)
+  const brandSites = latest(/^batch\d+[a-z]?_products(_own|_resold)?_slim_.*\.jsonl\.gz$/)
     .flatMap(read)
     .filter((r) => !hidden.has(r.product_uid))
     .map(fromExport)
@@ -147,9 +148,9 @@ function fromFiles() {
   }))
   // Later files replace earlier values, and the first value of a field is the one used.
   const details = [
-    ...latest(/^(batch\d+|sustaimarket)_filters_\d{4}-.*\.jsonl\.gz$/),
+    ...latest(/^(batch\d+[a-z]?|sustaimarket)_filters_\d{4}-.*\.jsonl\.gz$/),
     ...latest(/^sustaimarket_where_to_buy_.*\.jsonl\.gz$/),
-    ...latest(/^batch\d+_details(_own|_resold)?_\d{4}-.*\.jsonl\.gz$/),
+    ...latest(/^batch\d+[a-z]?_details(_own|_resold)?_\d{4}-.*\.jsonl\.gz$/),
   ].flatMap(read)
   return {
     origin: "export files on this computer",
@@ -283,6 +284,21 @@ const plain = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, 
 // but the certifier may not have covered them, so a close name is only a possible match.
 const withoutPack = (name) => plain(name).replace(/ (starter set|tablet refills|refills)$/, "")
 
+// Other colors or styles of one item. The export files keep them with the product, the database with its details.
+function withVersions(details, fromFile, uid) {
+  const { versions: saved, ...rest } = details
+  const versions = [saved ?? fromFile ?? []].flat().filter((v) => v?.name)
+  if (versions.length < 2) return rest
+  // Under one shared name, a color word in it says nothing about each version.
+  const shared = new Set(versions.map((v) => v.name)).size === 1
+  const color = shared ? 0 : versions.filter((v) => colors("", v.name).length).length
+  return {
+    ...rest,
+    version_kind: color >= versions.length * 0.75 ? "Color" : color ? "Color or style" : "Style",
+    versions: versions.map(({ product_uid, ...v }) => (product_uid === uid ? { ...v, own: true } : v)),
+  }
+}
+
 export function build(raw) {
   const details = new Map()
   for (const { product_uid, field, value } of raw.details) {
@@ -340,7 +356,7 @@ export function build(raw) {
       url: p.source_url,
       date: p.collected_at ? new Date(p.collected_at).toISOString() : null,
       images: (p.image_urls || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
-      details: details.get(p.product_uid) || {},
+      details: withVersions(details.get(p.product_uid) || {}, p.versions, p.product_uid),
       certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
       productCertifications:
         sustaimarket || resold ? [] : namedTypes.map((t) => named.get(`${site}|${plain(p.name)}|${t}`)).filter(Boolean),

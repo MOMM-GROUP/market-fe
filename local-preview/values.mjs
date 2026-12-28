@@ -44,7 +44,7 @@ export function colors(name, stated) {
     const hex = COLOR_PHRASES[phrase] || COLOR_WORDS[word]
     if (hex && label.length < 40) found.set(label, hex)
   }
-  return [...found].slice(0, 8)
+  return [...found]
 }
 
 const FIBERS = [
@@ -67,11 +67,20 @@ const stated = (materials, percentages) =>
     .toLowerCase()
     .replace(/packaging:.*|free (?:of|from)[^.;\n]*|(silicone|plastic|latex|polyester|nylon)[- ]free/g, "")
 const fibers = (s) => FIBERS.filter(([, re]) => re.test(s)).map(([k]) => k)
+// Shell and lining are often listed one after the other, so each part has to reach 100 by itself.
+function addsUp(shares) {
+  let sum = 0
+  for (const n of shares) {
+    if (sum >= 99) sum = 0
+    sum += n
+    if (sum > 101) return false
+  }
+  return sum >= 99
+}
 // Everything a product is made of, or null unless the percentages cover all of it and no other material is named.
 export function madeOf(materials, percentages) {
   const parts = list(percentages).flatMap((s) => s.toLowerCase().split(/[,;/|&+]/)).filter((s) => /\d\s*%/.test(s))
-  const total = parts.reduce((n, s) => n + Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]), 0)
-  if (total < 99 || parts.some((s) => fibers(s).length !== 1)) return null
+  if (!addsUp(parts.map((s) => Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]))) || parts.some((s) => fibers(s).length !== 1)) return null
   const known = new Set(parts.flatMap(fibers))
   return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
 }
@@ -164,15 +173,20 @@ export function valuesRecord(p) {
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
   const claims = trueClaims([...new Set([...stated, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
-  const whole = madeOf(d.materials, d.material_percentages)
+  const whole = madeOf([d.materials, d.material].flat(), d.material_percentages)
+  // Percentages that leave something out still name some of the materials.
+  const partly = !whole && list(d.material_percentages).length > 0
+  const named = materialNames(d.material)
+  const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
     p: p.price, u: p.price == null ? null : p.currency,
     e: evidence(p), s: claims,
-    k: colors(p.name, list(d.colors_available).length ? d.colors_available : d.color),
+    // The card shows eight colors. The rest are only for the filters.
+    k: palette.slice(0, 8), kx: [...new Set(palette.slice(8).map(([, hex]) => hex))],
     cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
-    // ox: the percentages cover everything it is made of. Otherwise o is only what the listing names.
-    o: whole || materialNames(d.material), ox: whole ? 1 : null, r: rating(d.rating),
+    // ox: 1 when the percentages cover everything it is made of, 0 when they don't add up. Otherwise o is what the listing names.
+    o: whole || (partly ? [...new Set([...named, ...fibers(text(d.material_percentages).toLowerCase())])].sort() : named), ox: whole ? 1 : partly ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
     sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), d.material_percentages) || null,
@@ -188,6 +202,12 @@ export function valuesRecord(p) {
     if (record.pm === record.p) delete record.pm
     for (const o of p.others)
       for (const [k, v] of Object.entries(facets(o))) if (Array.isArray(v)) record.f[k] = [...new Set([...(record.f[k] || []), ...v])]
+  }
+  if (d.versions && record.p != null) {
+    // Another color can have its own price.
+    const prices = [record.p, record.pm ?? record.p, ...d.versions.map((v) => v.price).filter((n) => n > 0)]
+    Object.assign(record, { p: Math.min(...prices), pm: Math.max(...prices) })
+    if (record.pm === record.p) delete record.pm
   }
   // Empty values are left out: most products have few details, and the list is long.
   for (const k in record) if (record[k] == null || record[k].length === 0 || (k === "f" && !Object.keys(record.f).length)) delete record[k]
