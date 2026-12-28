@@ -10,7 +10,7 @@ const raw = {
   origin: "test",
   products: [
     product("acme.com:1", { show_on_site: true, image_urls: ["https://acme.com/1.jpg"] }),
-    product("acme.com:2", { show_on_site: false }),
+    product("acme.com:2", { name: "Shampoo", show_on_site: false }),
     product("acme.com:3", { show_on_site: true, sold_for_other_maker: true, maker: "Other" }),
     product("sustaimarket.com:4", { brand: "Third", show_on_site: true, image_urls: ["https://sustaimarket.com/4.jpg"] }),
   ],
