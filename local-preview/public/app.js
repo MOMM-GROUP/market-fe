@@ -531,9 +531,20 @@ function drawSide() {
   // Everything below looks at the chosen category only, so filters with nothing behind them there stay hidden.
   const inCat = S.cat.length ? P.filter((p) => S.cat.includes(p.c)) : P
   const some = (f) => inCat.some(f)
-  const cb = P.filter((p) => test(p, "colors")),
-    lb = P.filter((p) => test(p, "labels")),
-    base = P.filter((p) => test(p, "goals")),
+  // How many of these products have each value, counted in one pass.
+  const tally = (products, of) => {
+    const n = new Map()
+    for (const p of products) for (const v of new Set(of(p))) n.set(v, (n.get(v) || 0) + 1)
+    return n
+  }
+  const left = (skip) => P.filter((p) => test(p, skip))
+  const colorN = tally(left("colors"), (p) => p.cn),
+    labelN = tally(left("labels"), (p) => p.e),
+    shopN = tally(left("shops"), (p) => p.sh),
+    goalsHere = tally(inCat, (p) => Object.keys(p.gl).filter((k) => p.gl[k])),
+    labelsHere = tally(inCat, (p) => p.e),
+    shopsHere = tally(inCat, (p) => p.sh),
+    base = left("goals"),
     least = Math.max(1, S.lv),
     goalN = {},
     grp = (n, b) =>
@@ -547,7 +558,7 @@ function drawSide() {
   // One row per goal, with a mark for each kind of proof we have for it.
   const goal = (g) => {
     const on = S.goals.includes(g.k)
-    if (!on && !some((p) => p.gl[g.k])) return ""
+    if (!on && !goalsHere.has(g.k)) return ""
     const n = goalN[g.k] || 0
     return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-goal-on="${g.k}" id="g-${g.k}"${on ? " checked" : ""}><span>${esc(g.a || g.n)}</span></label>${LV[g.k].map((l) => why(l, g.k)).join("")}<em>${n.toLocaleString()}</em></div>`
   }
@@ -582,7 +593,6 @@ function drawSide() {
       ([...all.values()].filter((n) => ordered || n > 2).length < 2 || [...all.values()].reduce((a, b) => a + b, 0) < 5)
     )
       return ""
-    const pool = P.filter((p) => p.f[k] && test(p, "facet:" + k))
     if (k === "phone_model")
       // More than a hundred, so these are a list to pick from.
       return grp(
@@ -593,6 +603,10 @@ function drawSide() {
           on.length ? "Add another" : "Any phone",
         )}</select></label>${on.map((v) => `<button type="button" class="chip" data-x="facet:${k}" data-v="${esc(v)}">${esc(v)} <span aria-label="remove">×</span></button>`).join("")}`,
       )
+    const n = tally(
+      P.filter((p) => p.f[k] && test(p, "facet:" + k)),
+      (p) => p.f[k],
+    )
     const values = [...all]
       .filter(([v, n]) => n > 2 || ordered || on.includes(v))
       .sort((a, b) => b[1] - a[1])
@@ -601,15 +615,7 @@ function drawSide() {
     return grp(
       name,
       values
-        .map(([v]) =>
-          box(
-            `data-facet="${k}" value="${esc(v)}"`,
-            `f-${k}-${v}`,
-            on.includes(v),
-            v,
-            pool.filter((p) => p.f[k].includes(v)).length,
-          ),
-        )
+        .map(([v]) => box(`data-facet="${k}" value="${esc(v)}"`, `f-${k}-${v}`, on.includes(v), v, n.get(v) || 0))
         .join(""),
     )
   }
@@ -628,13 +634,12 @@ function drawSide() {
               .join(""),
           )
         : "")
-  const shopPool = P.filter((p) => test(p, "shops"))
   const types = S.cat.length ? top((p) => p.t, 40) : []
-  // A checkbox per value of one plain field, most common first.
+  // A checkbox per value of one plain field ("of" gives a product's list of them), most common first.
   const checks = (k, values, of) => {
-    const pool = P.filter((p) => test(p, k))
+    const found = tally(left(k), of)
     return values
-      .map((v) => [v, pool.filter((p) => of(p, v)).length])
+      .map((v) => [v, found.get(v) || 0])
       .filter(([v, n]) => n || S[k].includes(v))
       .map(([v, n]) =>
         box(`data-in="${k}" value="${esc(v)}"`, `${k}-${v}`, S[k].includes(v), v[0].toUpperCase() + v.slice(1), n),
@@ -644,10 +649,8 @@ function drawSide() {
   // Fabrics sit above the other material filters. Anything not in the avoid checklist can be typed under it.
   const before = (n) => {
     if (n === "Materials" && (S.only.length || some((p) => p.o)))
-      return checks(
-        "only",
-        uniq([...FABRICS, ...S.only, ...topMany((p) => p.o, 14)]),
-        (p, v) => p.o?.includes(v) && p.o.every((m) => m === v || S.only.includes(m)),
+      return checks("only", uniq([...FABRICS, ...S.only, ...topMany((p) => p.o, 14)]), (p) =>
+        p.o?.filter((v) => p.o.every((m) => m === v || S.only.includes(m))),
       )
     return ""
   }
@@ -665,7 +668,7 @@ function drawSide() {
     (types.length > 1
       ? grp(
           "Kind of product",
-          checks("type", types, (p, v) => p.t === v),
+          checks("type", types, (p) => [p.t]),
         )
       : "") +
     forCategory +
@@ -680,16 +683,8 @@ function drawSide() {
     grp(
       "Where to buy",
       Object.keys(SHOPS)
-        .filter((k) => S.shops.includes(k) || some((p) => p.sh.includes(k)))
-        .map((k) =>
-          box(
-            `data-shop="${k}"`,
-            "w-" + k,
-            S.shops.includes(k),
-            SHOPS[k],
-            shopPool.filter((p) => p.sh.includes(k)).length,
-          ),
-        )
+        .filter((k) => S.shops.includes(k) || shopsHere.has(k))
+        .map((k) => box(`data-shop="${k}"`, "w-" + k, S.shops.includes(k), SHOPS[k], shopN.get(k) || 0))
         .join("") || '<p class="mu sm">We don’t have store links here yet.</p>',
     ) +
     when(S.min !== "" || S.max !== "" || some((p) => p.p != null), () =>
@@ -723,7 +718,7 @@ function drawSide() {
         "Color",
         `<div class="cols">${Object.keys(COLORS)
           .map((c) => {
-            const n = cb.filter((p) => p.cn.includes(c)).length
+            const n = colorN.get(c) || 0
             return `<button type="button" data-col="${c}" id="c-${c}" aria-pressed="${S.colors.includes(c)}"${n ? "" : ' class="z"'}><i style="background:${COLORS[c][0]}"></i>${c}<em>${n}</em></button>`
           })
           .join(
@@ -737,7 +732,7 @@ function drawSide() {
         checks(
           "made",
           top((p) => p.w, 20),
-          (p, v) => p.w === v,
+          (p) => [p.w],
         ),
       ),
     ) +
@@ -753,9 +748,9 @@ function drawSide() {
     ) +
     grp(
       "Certificates by name",
-      CERTS.filter((k) => S.labels.includes(k) || some((p) => p.e.includes(k)))
+      CERTS.filter((k) => S.labels.includes(k) || labelsHere.has(k))
         .map((k) => {
-          const n = lb.filter((p) => p.e.includes(k)).length
+          const n = labelN.get(k) || 0
           return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-label="${k}" id="l-${k}"${S.labels.includes(k) ? " checked" : ""}><span>${esc(EV[k].t)}</span></label>${why(EV[k].lv, "cert:" + k)}<em>${n.toLocaleString()}</em></div>`
         })
         .join(""),
