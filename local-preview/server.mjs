@@ -41,10 +41,7 @@ const card = (p) => ({
 export function createServer(store, port) {
   const { products, byId } = store
   const meta = {
-    origin: store.origin,
-    loadedAt: store.loadedAt,
     total: products.length,
-    from: facet(products, (p) => p.from),
     category: facet(products, (p) => p.category),
     brand: facet(products, (p) => p.brand),
     made: facet(products, (p) => p.details.made_in),
@@ -78,7 +75,9 @@ export function createServer(store, port) {
     if (url.pathname === "/api/product") {
       const p = byId.get(q.get("id"))
       if (!p) return json({ error: "Not found" }, 404)
-      const { search, ...rest } = p
+      // Where a product came from stays in the database but isn't shown to visitors.
+      const { search, from, ...rest } = p
+      if (from === "Sustaimarket") Object.assign(rest, { url: null, noShopLink: true })
       return json({ ...rest, images: images(p), certifications: p.certifications.map((c) => ({ ...c, label: certName(c) })) })
     }
     if (url.pathname === "/api/products") {
@@ -86,7 +85,7 @@ export function createServer(store, port) {
       const is = (k, v) => !q.get(k) || q.get(k) === v
       const found = products.filter(
         (p) =>
-          is("from", p.from) && is("category", p.category) && is("brand", p.brand) && is("made", p.details.made_in) &&
+          is("category", p.category) && is("brand", p.brand) && is("made", p.details.made_in) &&
           (!q.get("cert") || p.certifications.some((c) => certName(c) === q.get("cert"))) &&
           words.every((w) => p.search.includes(w)),
       )
