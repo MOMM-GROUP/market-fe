@@ -252,6 +252,15 @@ test("leather in a shoe's name counts as its material, and vegan leather doesn't
   assert.deepEqual(made("Leather Care Kit").o, undefined)
 })
 
+test("a name that speaks of another fiber or a blend keeps an item out of \"only cotton\"", () => {
+  const ox = (name, percentages = ["100% Cotton"]) =>
+    valuesRecord({ id: "1", name, category: "Clothing", shops: [], certifications: [], productCertifications: [], images: [], details: { material_percentages: percentages } }).ox
+  for (const name of ["Poly Cotton Tank", "Stretch Jeans", "Wool Cap", "Cotton-Blend Tee", "Tri-Blend Tee"]) assert.equal(ox(name), 0, name)
+  for (const name of ["Peanut Blend Tee", "Tee - Linen", "Cotton Tee", "Cotton Candy Tee", "Wool-Like Cap", "Vegan Wool Coat", "Soft & Stretchy Tee", "Polynesian Shirt"]) assert.equal(ox(name), 1, name)
+  assert.equal(ox("Wool Cap", ["100% Merino Wool"]), 1)
+  assert.equal(ox("Stretch Jeans", ["98% Cotton", "2% Elastane"]), 1)
+})
+
 test("lining and trim count towards what an item is made of, and sewing thread doesn't", () => {
   const made = (other_part_materials, material = ["cotton"]) => {
     const { o, ox, sy } = valuesRecord({ id: "1", name: "Tee", shops: [], certifications: [], productCertifications: [], images: [], details: { material_percentages: ["100% Cotton"], material, other_part_materials } })

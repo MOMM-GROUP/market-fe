@@ -193,6 +193,16 @@ function kind({ category, type }) {
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()
 }
 
+// True when the name speaks of a fiber, stretch or a blend that the stated materials don't account for, as in "Poly Cotton Tank".
+// Linen, silk, hemp and bamboo are left out, because they are also color names. So is a blend that names no fiber, such as "Peanut Blend".
+const IN_THE_NAME = [
+  ["polyester", /\bpoly(?:ester)?\b/i], ["wool", /(?<!(?:vegan|faux) )\b(?:wool|merino)\b(?![- ](?:like|free))/i], ["nylon", /\bnylon\b/i], ["cashmere", /\bcashmere\b/i],
+  ["elastane", /\b(?:spandex|elastane|lycra)\b/i], ["viscose, modal or lyocell", /\b(?:rayon|viscose|modal|lyocell|tencel)\b/i], ["cotton", /\bcotton\b(?! candy)/i],
+]
+const BLEND = /\bstretch\b|\b(?:tri|cotton|wool|merino|linen|silk|hemp|poly|polyester|rayon|modal|cashmere)[- ]?blend/i
+const nameDisagrees = (name, whole) =>
+  IN_THE_NAME.some(([fiber, re]) => re.test(name) && !whole.includes(fiber)) || (BLEND.test(name) && whole.length < 2)
+
 // Boots are often listed with no material but "Horween Chromexcel" or "Deerskin" in the name.
 const LEATHER = /(?<!(?:vegan|faux|no|not|like) )\b(?:leather|suede|nubuck|cowhide|deerskin|horsehide|chromexcel|cxl)\b(?! (?:clean|care|conditioner|polish|balm|cream|alternative))/i
 const leatherIn = (p) =>
@@ -212,9 +222,11 @@ export function valuesRecord(p) {
   const all = partly
     ? madeOf([d.materials, d.material].flat(), d.material_percentages, others)
     : said.length && fibers(stated(d.materials)).every((k) => said.includes(k)) && [...said, ...others.flatMap((s) => fibersIn(s.toLowerCase()))]
-  const whole = all && [...new Set([...all, ...named])].sort()
+  const found = all && [...new Set([...all, ...named])].sort()
+  const disagrees = !!found && found.some((m) => isCloth(m, p.category)) && nameDisagrees(p.name, found)
+  const whole = disagrees ? null : found
   // Percentages that leave something out still name some of the materials.
-  const o = whole || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named)
+  const o = found || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named)
   const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
@@ -224,7 +236,7 @@ export function valuesRecord(p) {
     k: palette.slice(0, 8), kx: [...new Set(palette.slice(8).map(([, hex]) => hex))],
     cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
     // ox: 1 when the listing says what all of it is made of, 0 when other materials could be in it. Otherwise o is what the listing names.
-    o, ox: whole ? 1 : partly || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
+    o, ox: whole ? 1 : partly || disagrees || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: kind(p), f: facets(p), y: launched(d.brand_launched),
     sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), [list(d.material_percentages), others].flat()) || null,
