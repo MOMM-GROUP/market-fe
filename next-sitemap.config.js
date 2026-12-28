@@ -19,7 +19,7 @@ module.exports = {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/vendor", "/api", "/auth"],
+        disallow: ["/admin", "/vendor/", "/vendor$", "/api", "/auth"],
       },
     ],
   },

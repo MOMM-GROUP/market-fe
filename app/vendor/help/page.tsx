@@ -1,109 +1,51 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
-import { HelpCircle, Mail, Phone, MessageCircle } from "lucide-react"
+import type { Metadata } from "next"
 import Link from "next/link"
+import { TextPage } from "@/components/text-page"
+
+export const metadata: Metadata = { title: "Vendor help - MOMM" }
 
 export default function VendorHelpPage() {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container py-8">
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-12">
-            <h1 className="text-4xl font-bold mb-4">Vendor Help Center</h1>
-            <p className="text-xl text-muted-foreground">Get the support you need to succeed on our platform</p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5" />
-                  Getting Started
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm">
-                  <li>• How to set up your vendor account</li>
-                  <li>• Adding your first products</li>
-                  <li>• Setting up payment methods</li>
-                  <li>• Understanding our fee structure</li>
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5" />
-                  Managing Orders
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm">
-                  <li>• Processing new orders</li>
-                  <li>• Updating order status</li>
-                  <li>• Handling returns and refunds</li>
-                  <li>• Shipping best practices</li>
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5" />
-                  Product Management
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm">
-                  <li>• Creating compelling product listings</li>
-                  <li>• Managing inventory levels</li>
-                  <li>• Setting competitive prices</li>
-                  <li>• Using high-quality images</li>
-                </ul>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <HelpCircle className="h-5 w-5" />
-                  Account & Payments
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <ul className="space-y-2 text-sm">
-                  <li>• Understanding payment schedules</li>
-                  <li>• Viewing sales analytics</li>
-                  <li>• Managing tax information</li>
-                  <li>• Account verification process</li>
-                </ul>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="text-center">
-            <h2 className="text-2xl font-bold mb-6">Need More Help?</h2>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Link href="/contact">
-                <Button variant="outline" className="flex items-center gap-2 bg-transparent">
-                  <Mail className="h-4 w-4" />
-                  Email Support
-                </Button>
-              </Link>
-              <Button variant="outline" className="flex items-center gap-2 bg-transparent">
-                <Phone className="h-4 w-4" />
-                Call: 1-800-VENDOR
-              </Button>
-              <Button className="flex items-center gap-2">
-                <MessageCircle className="h-4 w-4" />
-                Live Chat
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <TextPage title="Vendor help">
+      <h2>How do I add my products?</h2>
+      <p>
+        Go to <Link href="/vendor/connect">Connect your store</Link> and paste your store&rsquo;s address. We bring in your
+        products from there. You don&rsquo;t need to add them one by one.
+      </p>
+      <h2>Which stores can I connect?</h2>
+      <ul>
+        <li>
+          <strong>Shopify:</strong> paste your store&rsquo;s address.
+        </li>
+        <li>
+          <strong>WooCommerce:</strong> paste your address, then approve read-only access in your store.
+        </li>
+        <li>
+          <strong>Any other store:</strong> paste the link to your Google Shopping product feed, or to a published Google
+          Sheet with id, title, link, price and image_link columns.
+        </li>
+      </ul>
+      <p>We can&rsquo;t connect Amazon or Etsy shops yet.</p>
+      <h2>Why aren&rsquo;t my products on MOMM yet?</h2>
+      <p>
+        We review products before they appear. You can see where each one stands on{" "}
+        <Link href="/vendor/products">your products page</Link>.
+      </p>
+      <h2>How do I change a price, photo or description?</h2>
+      <p>
+        Change it in your own store. Then press &ldquo;Check now&rdquo; on{" "}
+        <Link href="/vendor/connect">Connect your store</Link> to bring in the change.
+      </p>
+      <h2>Where are my orders?</h2>
+      <p>In your own store. Shoppers buy on your site, so MOMM never handles orders, payments, shipping or returns.</p>
+      <h2>How do I take my products down?</h2>
+      <p>
+        Press &ldquo;Disconnect&rdquo; on <Link href="/vendor/connect">Connect your store</Link>.
+      </p>
+      <h2>Something else?</h2>
+      <p>
+        <Link href="/contact">Contact us</Link>.
+      </p>
+    </TextPage>
   )
 }

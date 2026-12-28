@@ -1,6 +1,6 @@
 "use client"
 
-import { BarChart3, Package, Users, Settings, Store } from "lucide-react"
+import { BarChart3, Package, Settings, Users } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { MENU } from "@/lib/shop/rules"
@@ -33,13 +33,6 @@ export function CategoryNav({ user }: { user: UserProfile | null }) {
               <span>Products</span>
             </Link>
             <Link
-              href="/vendor/orders"
-              className="flex items-center space-x-2 text-sm font-medium text-foreground/70 hover:text-foreground transition-colors py-3"
-            >
-              <Package className="h-4 w-4" />
-              <span>Orders</span>
-            </Link>
-            <Link
               href="/vendor/team"
               className="flex items-center space-x-2 text-sm font-medium text-foreground/70 hover:text-foreground transition-colors py-3"
             >
@@ -47,18 +40,11 @@ export function CategoryNav({ user }: { user: UserProfile | null }) {
               <span>Team</span>
             </Link>
             <Link
-              href="/vendor/settings"
+              href="/vendor/profile"
               className="flex items-center space-x-2 text-sm font-medium text-foreground/70 hover:text-foreground transition-colors py-3"
             >
               <Settings className="h-4 w-4" />
               <span>Settings</span>
-            </Link>
-            <Link
-              href={`/vendors/${user.id}`}
-              className="flex items-center space-x-2 text-sm font-medium text-foreground/70 hover:text-foreground transition-colors py-3"
-            >
-              <Store className="h-4 w-4" />
-              <span>View Storefront</span>
             </Link>
           </div>
         </nav>

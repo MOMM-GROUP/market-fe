@@ -10,6 +10,8 @@ const nextConfig = {
       })),
       { source: "/categories", destination: "/products", permanent: false },
       { source: "/vendors/browse", destination: "/vendors", permanent: false },
+      { source: "/vendor/orders", destination: "/vendor", permanent: false },
+      { source: "/vendor/unified-orders", destination: "/vendor", permanent: false },
       { source: "/certifications", destination: "/how-we-check", permanent: false },
       { source: "/certifications/:path*", destination: "/how-we-check", permanent: false },
     ]
