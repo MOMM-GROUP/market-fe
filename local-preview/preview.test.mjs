@@ -197,6 +197,23 @@ test("brings differently written sizes together, and prefers the ones in stock",
   assert.equal(read("Clothing", { length: { inches: 40, original: '40" long' } }).length, undefined)
 })
 
+test("reads cookware details", () => {
+  const read = (details, name = "Pan") => facets({ category: "Kitchen and dining", name, details })
+  assert.deepEqual(read({ coating: ["seasoned", "uncoated"], induction: "yes", oven_max_temperature: "550°F", warranty: "limited lifetime warranty" }), {
+    coating: ["Seasoned", "Uncoated"], oven_max_temperature: ["500 to 599°F"], warranty: ["Lifetime"], features: ["Works on induction"],
+  })
+  assert.deepEqual(read({ induction: "no", warranty: "1-year limited warranty" }), { warranty: ["Under 10 years"] })
+  assert.deepEqual(read({ warranty: "25 year warranty", capacity: [{ fl_oz: 160, original: "5 Quart" }] }), { capacity: ["Over 3 to 6 quarts"], warranty: ["10 years or more"] })
+})
+
+test("no PTFE or no PFOA alone is never shown as no PFAS", () => {
+  const says = (free_of, name = "Pan") => valuesRecord({ id: "1", name, shops: [], certifications: [], productCertifications: [], images: [], details: { free_of } }).s || []
+  assert.deepEqual(says(["PFOA", "PTFE"]), ["PTFE-free"])
+  assert.deepEqual(says(["PFOA"]), [])
+  assert.deepEqual(says(["PFAS"]), ["PFAS-free"])
+  assert.deepEqual(says(undefined, "PTFE, PFOA Free Pan"), ["PTFE-free"])
+})
+
 test("a price of 0 and a missing maker are shown as unknown", () => {
   const { products: [p] } = build({
     products: [{ product_uid: "example.com:9", brand: "Shop", maker: null, sold_for_other_maker: true, name: "Lid", price: 0, image_urls: [] }],

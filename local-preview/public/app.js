@@ -503,7 +503,7 @@ document.addEventListener("click", (e) => {
 
 // Where a size comes in the list: letters, babies' sizes, children's, then numbers.
 function sizeAt(v) {
-  const n = parseFloat(/[\d.]+/.exec(v)?.[0] ?? 0),
+  const n = parseFloat(/[\d.]+/.exec(v)?.[0] ?? 0) * (/quarts$/.test(v) ? 32 : 1),
     letter = SIZE_ORDER.indexOf(v)
   if (letter >= 0) return letter - 100
   if (v === "Newborn") return -1
@@ -528,6 +528,7 @@ let openS = new Set([
 function count(f) {
   return P.reduce((n, p) => n + (f(p) ? 1 : 0), 0)
 }
+const US = "United States"
 function drawSide() {
   // Everything below looks at the chosen category only, so filters with nothing behind them there stay hidden.
   const inCat = S.cat.length ? P.filter((p) => S.cat.includes(p.c)) : P
@@ -542,6 +543,7 @@ function drawSide() {
   const colorN = tally(left("colors"), (p) => p.cn),
     labelN = tally(left("labels"), (p) => p.e),
     shopN = tally(left("shops"), (p) => p.sh),
+    madeN = tally(left("made"), (p) => [p.w]),
     goalsHere = tally(inCat, (p) => Object.keys(p.gl).filter((k) => p.gl[k])),
     labelsHere = tally(inCat, (p) => p.e),
     shopsHere = tally(inCat, (p) => p.sh),
@@ -637,8 +639,7 @@ function drawSide() {
         : "")
   const types = S.cat.length ? top((p) => p.t, 40) : []
   // A checkbox per value of one plain field ("of" gives a product's list of them), most common first.
-  const checks = (k, values, of) => {
-    const found = tally(left(k), of)
+  const checks = (k, values, of, found = tally(left(k), of)) => {
     return values
       .map((v) => [v, found.get(v) || 0])
       .filter(([v, n]) => n || S[k].includes(v))
@@ -666,6 +667,9 @@ function drawSide() {
   $("#side").innerHTML =
     `<div class="my"><label class="ck"><input type="checkbox" id="on"${S.on ? " checked" : ""}><b>Filter by my values</b></label><label class="ck"><input type="checkbox" id="all"${S.all ? " checked" : ""}>Must match every value</label><label class="ck"><input type="checkbox" id="fav"${S.fav ? " checked" : ""}>Only my favorites</label>${RULES.length ? `<label class="ck"><input type="checkbox" id="prof"${S.prof ? " checked" : ""}>Use my profile rules</label>` : ""}<a class="sm" href="#profile">${RULES.length ? "Change my profile" : "Rules for one category, like gluten free only in food"}</a></div>
  <label class="f">Search<input type="text" id="q" value="${esc(S.q)}" placeholder="toothbrush, towel, brand"></label>` +
+    when(S.made.includes(US) || some((p) => p.w === US), () =>
+      box(`data-in="made" value="${US}"`, "usa", S.made.includes(US), "Made in the US", madeN.get(US) || 0),
+    ) +
     (types.length > 1
       ? grp(
           "Kind of product",
@@ -734,6 +738,7 @@ function drawSide() {
           "made",
           top((p) => p.w, 20),
           (p) => [p.w],
+          madeN,
         ),
       ),
     ) +
@@ -996,7 +1001,7 @@ function drawList() {
   if (S.lv) add(S.co ? "Product or company audited" : "Product audited", "lv")
   for (const k of ["season", "cat", "type", "brand"]) S[k].forEach((v) => add(v, k, v))
   S.only.forEach((v) => add("Made of " + v, "only", v))
-  S.made.forEach((v) => add("Made in " + v, "made", v))
+  S.made.forEach((v) => add("Made in " + (v === US ? "the US" : v), "made", v))
   for (const k in S.facets) S.facets[k].forEach((v) => add(FACET[k].n + ": " + v, "facet:" + k, v))
   for (const k in S.dims)
     add(`${k[0].toUpperCase() + k.slice(1)} ${S.dims[k][0] || 0} to ${S.dims[k][1] || "any"} in`, "dim:" + k)
@@ -1402,6 +1407,11 @@ const FIELDS = {
   height: "Height",
   capacity: "Holds",
   weight_capacity: "Weight it holds",
+  coating: "Coating",
+  free_of: "Made without",
+  oven_max_temperature: "Oven safe up to",
+  induction: "Works on induction",
+  warranty: "Warranty",
   bed_size: "Bed size",
   thread_count: "Thread count",
   firmness: "Firmness",
@@ -1442,7 +1452,7 @@ const fieldText = (k, v) =>
     ? "“" + v + "”"
     : /recyclable|refillable/.test(k)
       ? "Yes, says the brand"
-      : /_safe$|leakproof|insulated/.test(k)
+      : /_safe$|leakproof|insulated|induction/.test(k)
         ? cap(String(v))
         : plainText(v)
 const cap = (s) => s[0].toUpperCase() + s.slice(1)

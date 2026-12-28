@@ -120,10 +120,10 @@ function launched(v) {
 // Claims written in the product's own name, such as "Vegan, Paraben & Sulfate Free".
 const FREE = {
   paraben: "paraben-free", sulfate: "sulfate-free", phthalate: "phthalate-free", silicone: "silicone-free", gluten: "gluten-free",
-  bpa: "BPA-free", pfas: "PFAS-free", "palm oil": "palm-oil-free", plastic: "plastic-free", fragrance: "fragrance-free", cruelty: "cruelty-free",
+  bpa: "BPA-free", pfas: "PFAS-free", ptfe: "PTFE-free", "palm oil": "palm-oil-free", plastic: "plastic-free", fragrance: "fragrance-free", cruelty: "cruelty-free",
 }
 // In a list, "free" can come after several other words, but only other things to leave out.
-const LISTED = `(?:${Object.keys(FREE).join("|").replaceAll(" ", "[- ]")}|soy|dairy|sugar|alcohol|dye|oil|talc|aluminum|gmo|nut|latex|toxin|chemical)s?`
+const LISTED = `(?:${Object.keys(FREE).join("|").replaceAll(" ", "[- ]")}|pfoa|soy|dairy|sugar|alcohol|dye|oil|talc|aluminum|gmo|nut|latex|toxin|chemical)s?`
 const IN_NAME = [
   ...Object.entries(FREE).map(([word, claim]) => {
     const w = `(?<!(?:synthetic|artificial)[- ])\\b${word.replace(" ", "[- ]")}s?`
@@ -153,6 +153,8 @@ function trueClaims(claims, name, ingredients, materials) {
 
 // The diet field repeats some claims in other words.
 const DIET_CLAIMS = { vegan: "vegan", vegetarian: "vegetarian", "gluten-free": "gluten-free", "non-gmo": "non-GMO" }
+// PTFE and PFOA are two kinds of PFAS, so a listing that rules out only those hasn't ruled out the rest.
+const WITHOUT = { PFAS: "PFAS-free", PTFE: "PTFE-free" }
 const FAMILY = { gray: "Grey" }
 const COUNTRY = { US: "United States", USA: "United States", England: "United Kingdom" }
 
@@ -160,7 +162,8 @@ export function valuesRecord(p) {
   const d = p.details
   const stated = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
-  const claims = trueClaims([...new Set([...stated, ...diet, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
+  const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
+  const claims = trueClaims([...new Set([...stated, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
   const whole = madeOf(d.materials, d.material_percentages)
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
