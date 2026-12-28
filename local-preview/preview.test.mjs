@@ -1,3 +1,4 @@
+import { mergeSizes } from "./sizes.mjs"
 import test from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
@@ -32,6 +33,23 @@ const store = build({
 })
 
 const get = (productUid) => store.products.find((p) => p.uid === productUid)
+
+test("one item in several sizes is one product with a size choice", () => {
+  const one = (id, name, price, details = {}, more = {}) => ({ id, name, price, currency: "USD", brand: "Acme", soldBy: null, from: "Brand sites", category: "Bath and body", type: null, images: [], shops: [], certifications: [], productCertifications: [], details, ...more })
+  const [butter, ...none] = mergeSizes([one("b", "Body Butter 200ml", 40), one("a", "Body Butter 30ml", 12), one("c", "Body Butter 30 ml", 12)])
+  assert.equal(none.length, 0)
+  assert.deepEqual(butter.sizes.map((s) => [s.id, s.label, s.price]), [["a", "30ml", 12], ["b", "200ml", 40]])
+  const r = valuesRecord(butter)
+  assert.deepEqual([r.p, r.pm, r.zn, r.z], [12, 40, 2, ["a", "c"]])
+  // Different items under one name stay apart.
+  const apart = (...l) => assert.equal(mergeSizes(l).length, l.length)
+  apart(one("a", "Belt", 20, { gender_or_audience: "men" }), one("b", "Belt", 20, { gender_or_audience: "women" }))
+  apart(one("a", "Gel 2 oz", 20, { scent: "mint" }), one("b", "Gel 4 oz", 30, { scent: "rose" }))
+  apart(one("a", "Clay Teapot", 199), one("b", "Clay Teapot", 243))
+  apart(one("a", "Bar 10g Protein", 3), one("b", "Bar 20g Protein", 3))
+  apart(one("a", "2024 Green Tea", 9), one("b", "2025 Green Tea", 9))
+  apart(one("a", "Soap 2 oz", 3), one("b", "Soap 4 oz", 5, {}, { brand: "Other" }))
+})
 
 test("joins details and brand certifications, and drops unlisted fields", () => {
   const p = get(uid)
@@ -75,6 +93,7 @@ test("puts products in the narrowest matching category", () => {
   assert.equal(category("", "Floor Cleaner - Safe for Babies and Pets"), "Laundry and cleaning")
   assert.equal(category("", "Kid-Friendly Air Freshener"), "Laundry and cleaning")
   assert.equal(category("", "Oak Coffee Table"), "Furniture")
+  assert.equal(category("", "wet n wild Body Paint"), "Makeup")
   assert.equal(category("", "Dark Roast Coffee"), "Food and drink")
   assert.equal(category("", "The Coffee Table Book of Tea"), "Food and drink")
   assert.equal(category("", "Kids Shampoo, Safe for Sensitive Skin"), "Baby and kids")

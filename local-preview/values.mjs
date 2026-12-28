@@ -175,6 +175,17 @@ export function valuesRecord(p) {
     sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), d.material_percentages) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
+  if (p.main) record.m = p.main // the listed product this one belongs to
+  if (p.others) record.z = p.others.map((o) => o.id)
+  if (p.sizes && !p.main) {
+    // The card stands for every size, so it gives the price range and matches filters for any of them.
+    record.zn = p.sizes.length
+    const prices = p.sizes.filter((s) => s.price != null && s.currency === p.currency).map((s) => s.price)
+    if (prices.length) Object.assign(record, { p: Math.min(...prices), pm: Math.max(...prices), u: p.currency })
+    if (record.pm === record.p) delete record.pm
+    for (const o of p.others)
+      for (const [k, v] of Object.entries(facets(o))) if (Array.isArray(v)) record.f[k] = [...new Set([...(record.f[k] || []), ...v])]
+  }
   // Empty values are left out: most products have few details, and the list is long.
   for (const k in record) if (record[k] == null || record[k].length === 0 || (k === "f" && !Object.keys(record.f).length)) delete record[k]
   return record
