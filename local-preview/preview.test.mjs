@@ -10,6 +10,7 @@ const store = build({
   products: [
     { product_uid: uid, source: "example.com", brand: "Example, LLC", name: "Rose Soap", price: "5.50", currency: "USD", source_url: "https://example.com/a", image_urls: [{ url: "https://example.com/a.jpg" }] },
     { product_uid: "sustaimarket.com:2", source: "sustaimarket", brand: "Other", name: "Mug", product_type: "Kitchen", price: "9", image_urls: [] },
+    { product_uid: "example.com:3", source: "example.com", brand: "Example", maker: "Maker Co", sold_for_other_maker: true, name: "Resold Tea", image_urls: [] },
   ],
   details: [
     { product_uid: uid, field: "claims", value: "vegan" },
@@ -66,4 +67,9 @@ test("puts products in the narrowest matching category", () => {
   assert.equal(category("Lip Stain", ""), "Makeup")
   assert.equal(category("Swedish Dish Cloth", ""), "Laundry and cleaning")
   assert.equal(category("Zzz", "Zzz"), "Other")
+})
+
+test("never shows a shop's certification on another maker's product", () => {
+  const p = store.byId.get("example.com:3")
+  assert.deepEqual([p.brand, p.soldBy, p.certifications], ["Maker Co", "Example", []])
 })

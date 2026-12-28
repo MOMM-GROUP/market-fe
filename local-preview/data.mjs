@@ -38,9 +38,8 @@ async function fromSupabase(connectionString) {
     const products = []
     for (let last = ""; ; ) {
       const { rows } = await db.query(
-        `select product_uid, source, brand, name, product_type, price, currency, available,
-                source_url, collected_at, image_urls
-           from catalog.preview_products where product_uid > $1 order by product_uid limit $2`,
+        // "*" so that newer columns, such as maker, are used once the view has them.
+        `select * from catalog.preview_products where product_uid > $1 order by product_uid limit $2`,
         [last, PAGE],
       )
       products.push(...rows)
@@ -187,12 +186,16 @@ export function build(raw) {
     certs.get(c.site).push(c)
   }
   const products = raw.products.map((p) => {
+    // Some certified companies are shops that also sell other makers' goods.
+    // The shop's certification says nothing about those goods, so it isn't shown on them.
+    const resold = p.sold_for_other_maker === true
     const site = p.product_uid.slice(0, p.product_uid.lastIndexOf(":"))
     const sustaimarket = /sustaimarket/i.test(site) || /sustaimarket/i.test(p.source || "")
     const out = {
       id: p.product_uid,
       name: p.name || "Untitled product",
-      brand: brandName(p.brand),
+      brand: resold ? brandName(p.maker) : brandName(p.brand),
+      soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
       category: category(p.product_type, p.name),
       price: p.price == null || p.price === "" ? null : Number(p.price),
@@ -202,9 +205,9 @@ export function build(raw) {
       date: p.collected_at ? new Date(p.collected_at).toISOString() : null,
       images: (p.image_urls || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
       details: details.get(p.product_uid) || {},
-      certifications: sustaimarket ? [] : certs.get(site) || certs.get(p.source) || [],
+      certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
     }
-    out.search = [out.name, out.brand, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
+    out.search = [out.name, out.brand, out.soldBy, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
       .flat(2)
       .join(" ")
       .toLowerCase()
