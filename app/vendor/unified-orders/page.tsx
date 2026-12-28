@@ -27,7 +27,7 @@ import {
   ShoppingBag,
   Globe,
 } from "lucide-react"
-import { ConnectionManager } from "@/components/connection-manager"
+import { StoreConnect } from "@/components/store-connect"
 import { cn } from "@/lib/utils"
 
 interface DashboardStats {
@@ -483,7 +483,9 @@ export default function UnifiedOrdersPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="connections">{vendor && <ConnectionManager vendorId={vendor.id} />}</TabsContent>
+          <TabsContent value="connections" className="space-y-6">
+            <StoreConnect />
+          </TabsContent>
         </Tabs>
       </div>
     </main>
