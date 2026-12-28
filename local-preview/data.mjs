@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
+import { mergeSizes } from "./sizes.mjs"
 
 const ENV_FILE = process.env.MOMM_PREVIEW_ENV || path.join(os.homedir(), ".momm-preview/preview.env")
 const EXPORT_DIR =
@@ -152,7 +153,7 @@ export const CATEGORY_RULES = [
   ["Shaving and beard", /beard|mustache|shav(e|ing)|razor|ingrown|grooming/],
   ["Mouth care", /tooth|teeth|dental|floss|mouthwash|\boral\b|tongue/],
   ["Sun care", /sunscreen|\bspf\b|self.?tan|after.?sun|sunless/],
-  ["Makeup", /makeup|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
+  ["Makeup", /makeup|(face|body) paint|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
   ["Vitamins and wellness", /vitamin|supplement|probiotic|omega|magnesium|mineral|enzyme|gummies|softgels?|capsules?|\bcaps\b|tablets|superfood|protein|hydration powder|immune|\bpatch|pain relief|\bcollagen|\bherbal\b|medication/],
   ["Laundry and cleaning", /laundry|detergent|clean(er|ing) ?(brush|concentrate|spray|tablet)?s?$|(purpose|surface|floor|bathroom|glass|toilet|kitchen|swimwear) clean|dish ?(soap|wash)|dryer ball|fabric soft|\bstain\b|disinfect|air (freshener|purif)|^(?!.*(facial|bath)).*sponge|surfactant/],
   // Before food, so a coffee table is furniture.
@@ -329,7 +330,7 @@ export function build(raw) {
   const points = new Map(products.map((p) => [p, score(p)]))
   const { compare } = new Intl.Collator("en")
   products.sort((a, b) => points.get(b) - points.get(a) || compare(a.name, b.name))
-  return { origin: raw.origin, loadedAt: new Date().toISOString(), products, byId: new Map(products.map((p) => [p.id, p])) }
+  return { origin: raw.origin, loadedAt: new Date().toISOString(), products: mergeSizes(products), byId: new Map(products.map((p) => [p.id, p])) }
 }
 const score = (p) => (p.images.length ? 1 : 0) + Math.min(Object.keys(p.details).length, 8)
 
