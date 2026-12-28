@@ -38,6 +38,8 @@ The connection to Supabase is encrypted. To also check the server's certificate,
 - `VALUES` in the same file: what the quiz asks people to rank, and where each answer goes on the map. Products are sorted so that a higher value always beats any number of lower ones.
 - Profile rules apply one filter in one category, such as no gluten in food.
 - `values.mjs` and `facets.mjs`: which of those each product has, read from its collected details and, for things like scent or pack size, its name.
+- `filter_group` from the collected details decides the category, except where the finer categories in `data.mjs` already fit in that group.
+- Sizes come from `sizes_available` when it is there, so the size filter means in stock.
 - A company's certificate never counts as the product's. A certificate for one named product only shows on that product.
 - Favorites, profile rules and quiz answers are saved in the browser on this computer, nowhere else.
 

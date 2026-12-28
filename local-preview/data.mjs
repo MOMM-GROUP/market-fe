@@ -88,10 +88,17 @@ function fromFiles() {
           .filter(Boolean)
           .map((l) => JSON.parse(l))
       : []
-  const hideFile = newest(/^batch1_details_suggest_hide_.*\.csv$/)
-  const hideText = hideFile ? fs.readFileSync(path.join(EXPORT_DIR, hideFile), "utf8") : ""
-  const hidden = new Set(hideText.match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
-  const brandSites = read(newest(/^batch1_products_slim_.*\.jsonl\.gz$/))
+  // The newest snapshot of each file, such as batch9_products_own_slim_2026-12-28_1234.jsonl.gz.
+  const latest = (re) => {
+    const kinds = new Map()
+    for (const n of names) if (re.test(n) && !/_(uncertain|professional)_/.test(n)) kinds.set(n.replace(/_\d{4}-.*/, ""), n)
+    return [...kinds.values()]
+  }
+  const csv = (re) => (newest(re) ? fs.readFileSync(path.join(EXPORT_DIR, newest(re)), "utf8") : "")
+  const hidden = new Set(csv(/^batch1_details_suggest_hide_.*\.csv$/).match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
+  const removed = new Set(csv(/^batch1_claims_removed_.*\.csv$/).split("\n").map((l) => l.split(",").slice(0, 3).join()))
+  const brandSites = latest(/^batch\d+_products(_own|_resold)?_slim_.*\.jsonl\.gz$/)
+    .flatMap(read)
     .filter((r) => !hidden.has(r.product_uid))
     .map((r) => ({ ...r, name: r.product, product_type: r.type }))
   const sustaimarket = read(newest(/^sustaimarket_products_slim_.*\.jsonl\.gz$/)).map((r) => ({
@@ -102,10 +109,16 @@ function fromFiles() {
     currency: null,
     available: r.variants ? r.variants.some((v) => v.available) : null,
   }))
+  // Later files replace earlier values, and the first value of a field is the one used.
+  const details = [
+    ...latest(/^(batch\d+|sustaimarket)_filters_\d{4}-.*\.jsonl\.gz$/),
+    ...latest(/^sustaimarket_where_to_buy_.*\.jsonl\.gz$/),
+    ...latest(/^batch\d+_details(_own|_resold)?_\d{4}-.*\.jsonl\.gz$/),
+  ].flatMap(read)
   return {
     origin: "export files on this computer",
     products: [...brandSites, ...sustaimarket],
-    details: read(newest(/^batch1_details_\d{4}-.*\.jsonl\.gz$/)),
+    details: details.filter((d) => d.field !== "claims" || !removed.has(`${d.product_uid},claims,${d.value}`)),
     certifications: [],
   }
 }
@@ -122,7 +135,9 @@ const DETAIL_FIELDS = new Set([
   ...COLLECTED, ...COLLECTED_YES, ...MEASURED, "where_to_buy", "brand_launched",
   ...  `claims ingredients rating made_in origin_claim packaging_material packaging packaging_recyclable
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
-   handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode`.split(/\s+/),
+   handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
+   unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
+   testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
 ])
 
 // Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
@@ -174,9 +189,25 @@ export function category(rawType, rawName) {
   return (VAGUE_TYPE.test(type) ? byName(name) || byType : byType || byName(name)) || "Other"
 }
 
+// The collected group says which kind of product it is. The finer categories above are kept where they fit in it.
+const BEAUTY = ["Bath and body", "Face", "Hair", "Makeup", "Sun care", "Shaving and beard", "Fragrance and candles", "Gifts and sets", "Mouth care", "Period and intimate care"]
+const GROUPS = {
+  pets: ["Pets"], baby_kids: ["Baby and kids"], period: ["Period and intimate care"], mouth: ["Mouth care"],
+  shoes: ["Shoes"], clothing: ["Clothing"], bags: ["Bags and wallets"], jewelry: ["Jewelry"], phone: ["Phones and tech"],
+  electronics: ["Phones and tech"], furniture: ["Furniture"], food: ["Food and drink"], supplements: ["Vitamins and wellness"],
+  cleaning: ["Laundry and cleaning"], kitchen: ["Kitchen and dining"], craft: ["Crafts"], books: ["Books and paper"],
+  home: ["Home and garden", "Fragrance and candles", "Furniture"], beauty: BEAUTY,
+}
+export function grouped(groups, own) {
+  // A product can be in two groups. Pets and babies come first, as they do above.
+  const group = Object.keys(GROUPS).find((g) => [groups || []].flat().includes(g))
+  return !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
+}
+
 const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }
 function brandName(name) {
-  const clean = String(name || "Unknown brand").trim().replace(/,?\s+(LLC|Inc\.?|Ltd|PBC)$/, "")
+  if (!String(name ?? "").trim()) return null
+  const clean = String(name).trim().replace(/,?\s+(LLC|Inc\.?|Ltd|PBC)$/, "")
   return NAMES[clean] || clean
 }
 
@@ -238,12 +269,14 @@ export function build(raw) {
       brand: resold ? brandName(p.maker) : brandName(p.brand),
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
-      category: category(p.product_type, p.name),
+      category: grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name)),
       type: String(p.product_type || "").trim() || null,
       // Sustaimarket is closing and gives no currency, so its prices would mislead.
-      price: sustaimarket || p.price == null || p.price === "" ? null : Number(p.price),
+      // A price of 0 means it was missing, not free.
+      price: sustaimarket ? null : Number(p.price) || null,
       currency: p.currency || null,
-      available: p.available,
+      // Its own stock, which says nothing about the shops linked instead.
+      available: sustaimarket ? null : p.available,
       url: p.source_url,
       date: p.collected_at ? new Date(p.collected_at).toISOString() : null,
       images: (p.image_urls || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
@@ -256,7 +289,7 @@ export function build(raw) {
     const shops = [out.details.where_to_buy || []].flat().filter((s) => /^https:\/\//.test(s?.url || "") && !/sustaimarket/i.test(s.url + s.seller))
     delete out.details.where_to_buy
     if (!shops.length && !sustaimarket && /^https:\/\//.test(out.url || ""))
-      shops.push({ seller: out.soldBy || out.brand, seller_type: resold ? "retailer" : "brand", url: out.url })
+      shops.push({ seller: out.soldBy || out.brand || "the brand", seller_type: resold ? "retailer" : "brand", url: out.url })
     out.shops = shops
     // Kept apart from certifications, so they never reach the badges or the certification filter.
     out.possibleMatches = resold
