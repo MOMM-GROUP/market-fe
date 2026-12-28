@@ -40,7 +40,7 @@ The connection to Supabase is encrypted. To also check the server's certificate,
 
 `node build-catalog.mjs --out ../public/catalog` writes the catalog as plain files, so the public site needs no database login:
 
-- `list/<category>.json`: one short record per product in that category, for the shop page and its filters.
+- `list/<category>.json`: one short record per product in that category, for the shop page and its filters. Stored as one column per field to keep it small.
 - `p/<first 3 characters of the id>.json`: the full products whose ids start that way.
 - `info.json`: when it was built, how many products, whether it is private, and the categories with their file names and counts.
 

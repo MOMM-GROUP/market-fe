@@ -254,6 +254,12 @@ const GROUPS = {
   cleaning: ["Laundry and cleaning"], kitchen: ["Kitchen and dining"], craft: ["Crafts"], books: ["Books and paper"],
   home: ["Home and garden", "Fragrance and candles", "Furniture"], beauty: BEAUTY,
 }
+// Things whose name says plainly what they are, for the categories they are often put in by mistake.
+const NAME_FIXES = [
+  ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
+  ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
+  ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
+]
 export function grouped(groups, own, name = "") {
   // A product can be in two groups. Pets and babies come first, as they do above.
   // "baby_kids" may only come from a phrase or a brand name. Then the product's other group is the right one.
@@ -262,7 +268,8 @@ export function grouped(groups, own, name = "") {
   const plain = withoutAround(full)
   const kids = all.length < 2 || FOR_KIDS.test(plain) || (plain === full && !NOT_KIDS.test(plain))
   const group = Object.keys(GROUPS).find((g) => all.includes(g) && (g !== "baby_kids" || kids))
-  return !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
+  const found = !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
+  return NAME_FIXES.find(([, from, re]) => from.includes(found) && re.test(full))?.[0] || found
 }
 
 const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }

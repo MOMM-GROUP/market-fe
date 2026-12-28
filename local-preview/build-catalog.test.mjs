@@ -3,7 +3,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { test } from "node:test"
-import { publicCatalog, write } from "./build-catalog.mjs"
+import { columns, publicCatalog, write } from "./build-catalog.mjs"
 
 const product = (uid, more) => ({ product_uid: uid, source: uid.split(":")[0], brand: "Acme", name: "Soap", source_url: `https://${uid.split(":")[0]}/soap`, price: 5, currency: "USD", ...more })
 const raw = {
@@ -49,13 +49,16 @@ test("stops before writing a name visitors must not see, and keeps other people'
   bad.details[0].value = "From Sustaimarket"
   assert.throws(() => write(publicCatalog(bad), dir), /must not see/)
   assert.deepEqual(fs.readdirSync(dir), [])
-  write(publicCatalog(raw), dir)
+  const catalog = publicCatalog(raw)
+  write(catalog, dir)
+  const categoryOf = new Map(catalog.list.map((r) => [r.id, r.c]))
   const info = JSON.parse(fs.readFileSync(path.join(dir, "info.json"), "utf8"))
   const listed = info.categories.flatMap(({ name, file, products }) => {
     const records = JSON.parse(fs.readFileSync(path.join(dir, "list", `${file}.json`), "utf8"))
-    assert.equal(records.length, products)
-    for (const r of records) assert.equal(r.c, name)
-    return records
+    for (const column of Object.values(records)) if (Array.isArray(column)) assert.equal(column.length, products)
+    assert.equal(records.id.length, products)
+    for (const id of records.id) assert.equal(categoryOf.get(id), name)
+    return records.id
   })
   assert.equal(listed.length, info.products)
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "other-"))
@@ -93,4 +96,11 @@ test("other colors keep their link and photo, without the internal id", () => {
   const own = all(c).find((p) => p.brand === "Acme")
   assert.deepEqual(own.details.versions, [{ name: "Soap", own: true }, { name: "Soap, Blue", url: "https://acme.com/blue" }])
   assert.doesNotThrow(() => write(c, fs.mkdtempSync(path.join(os.tmpdir(), "catalog-"))))
+})
+
+test("list files hold one column per field", () => {
+  const list = [{ id: "a", n: "Tee", c: "Clothing", ox: 0 }, { id: "b", n: "Hat", c: "Clothing" }]
+  assert.deepEqual(columns(list), { id: ["a", "b"], n: ["Tee", "Hat"], ox: [0, null] })
+  const many = ["a", "b", "c", "d", "e"].map((id) => ({ id, c: "Clothing", ...(id === "c" ? { g: "Peru" } : {}) }))
+  assert.deepEqual(columns(many).g, { 2: "Peru" })
 })

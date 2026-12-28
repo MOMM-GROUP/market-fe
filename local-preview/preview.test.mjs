@@ -189,6 +189,11 @@ test("uses the collected group for the category, and keeps a finer one that fits
   assert.equal(grouped(["sun", "baby_kids"], "Sun care", "Black Girl Sunscreen SPF 30"), "Sun care")
   assert.equal(grouped(["home", "baby_kids"], "Home and garden", "Pebble Vegan Leather Mat"), "Baby and kids")
   assert.equal(grouped(undefined, "Pets"), "Pets")
+  assert.equal(grouped(["furniture"], "Furniture", "Digital Vanity Desk Clock"), "Home and garden")
+  assert.equal(grouped(["kitchen"], "Kitchen and dining", "It’s 5 o’clock Somewhere Board"), "Kitchen and dining")
+  assert.equal(grouped(["kitchen"], "Kitchen and dining", "Carved Stoneware Vase"), "Home and garden")
+  assert.equal(grouped(undefined, "Mouth care", "Wide Tooth Bamboo Comb"), "Hair")
+  assert.equal(grouped(undefined, "Mouth care", "Bamboo Toothbrush"), "Mouth care")
 })
 
 test("brings differently written sizes together, and prefers the ones in stock", () => {

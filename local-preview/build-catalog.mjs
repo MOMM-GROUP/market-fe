@@ -68,8 +68,20 @@ export function publicCatalog(raw, { includeUnapproved = false, photos = [], pho
   return { list, lists, groups, copies, info: { built: new Date().toISOString(), products: list.length, private: includeUnapproved, categories } }
 }
 
+// A list goes out as one column per field instead of one object per product, which is a fifth smaller on the wire.
+// The category is in the file's entry in info.json. null means the product doesn't have that field,
+// and a field that few products have is stored by position instead.
+export function columns(records) {
+  const keys = [...new Set(records.flatMap(Object.keys))].filter((k) => k !== "c")
+  const column = (k) => {
+    const filled = records.flatMap((r, i) => (r[k] == null ? [] : [[i, r[k]]]))
+    return filled.length < records.length / 4 ? Object.fromEntries(filled) : records.map((r) => r[k] ?? null)
+  }
+  return Object.fromEntries(keys.map((k) => [k, column(k)]))
+}
+
 export function write(catalog, dir, photoDir) {
-  const files = [...[...catalog.lists].map(([c, v]) => [`list/${c}.json`, v]), ...[...catalog.groups].map(([g, v]) => [`p/${g}.json`, v]), ["info.json", catalog.info]].map(
+  const files = [...[...catalog.lists].map(([c, v]) => [`list/${c}.json`, columns(v)]), ...[...catalog.groups].map(([g, v]) => [`p/${g}.json`, v]), ["info.json", catalog.info]].map(
     ([name, value]) => [name, JSON.stringify(value)],
   )
   for (const [name, text] of files) {
