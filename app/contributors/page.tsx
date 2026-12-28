@@ -52,7 +52,7 @@ const benefits = [
   {
     icon: Award,
     title: "Build Your Portfolio",
-    description: "Work on cutting-edge Web3 and AI technology",
+    description: "Work on open-source ethical commerce technology",
   },
 ]
 const requirements = [
