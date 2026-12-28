@@ -93,6 +93,13 @@ export function madeOf(materials, percentages, others = []) {
   const known = new Set([...parts.flatMap(fibersIn), ...more.flat()])
   return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
 }
+// Without percentages, only words such as "100% organic cotton" or "all cotton" say that nothing else is in it.
+const KINDS = "organic|certified|gots|natural|recycled|pure|virgin|pima|supima|egyptian|turkish|merino|mulberry|combed|ring-?spun|american|usa|us|grown|undyed|unbleached|european|french|belgian|soft|premium"
+const ALL_OF = new RegExp(`(?:\\b100 ?% (?:(?:${KINDS})[ -]){0,4}|\\b(?:all|pure)[ -](?:organic )?)(cotton|linen|flax|wool|silk|hemp|bamboo|polyester|nylon|cashmere|alpaca)\\b(?!(?:[ -]\\w+)?[ -](?:crotch|gusset|lin(?:ing|ed)|trim|thread|cover|filling|straps?|cord|wicks?|handles?|string)\\b)`, "gi")
+const saidAll = (s) => [...new Set([...s.matchAll(ALL_OF)].flatMap((m) => fibersIn(m[1].toLowerCase())))]
+// Cloth is often a blend, so its name alone doesn't say what else is in it. Bamboo is also a wood, so it only counts in clothes.
+const CLOTH = new Set(["cotton", "linen", "hemp", "wool", "silk", "viscose, modal or lyocell", "polyester", "nylon", "elastane", "acrylic", "cashmere", "alpaca"])
+const isCloth = (m, category) => CLOTH.has(m) || (m === "bamboo" && /^(Clothing|Shoes|Baby and kids|Period and intimate care)$/.test(category))
 const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane|olefin|\d%\s*poly\b/
 export const hasSynthetic = (materials, percentages) => SYNTHETIC.test(stated(materials, percentages))
 
@@ -176,19 +183,32 @@ const WITHOUT = { PFAS: "PFAS-free", PTFE: "PTFE-free" }
 const FAMILY = { gray: "Grey" }
 const COUNTRY = { US: "United States", USA: "United States", England: "United Kingdom" }
 
+// The shop's own label, for "Kind of product". In clothing, "Kind of clothing" does this better.
+// Labels about a sale, a season or a set say nothing about what the product is.
+const NOT_A_KIND = /\b(sale|clearance|past season|outlet|wholesale|bfcm|vault|discontinued|promotional|gwp|limited edition|one of a kind|vintage finds|collections?|(tiktok|preset|custom|value) bundle|bundle (pack|& save)|gift ?cards?)\b|^(new|extra|all|default|adults?|single|seconds?|accessor(y|ies)|bundles?|other)$/i
+function kind({ category, type }) {
+  if (!type || category === "Clothing" || NOT_A_KIND.test(type)) return null
+  // "JEWELRY", "jewelry" and "Jewelry" are one label.
+  return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()
+}
+
 export function valuesRecord(p) {
   const d = p.details
-  const stated = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
+  const claimed = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
-  const claims = trueClaims([...new Set([...stated, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
+  const claims = trueClaims([...new Set([...claimed, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
   const named = materialNames(d.material)
   // Lining, trim and the like count too. Sewing thread doesn't.
   const others = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread").flatMap((x) => list(x.percentages))
-  const all = madeOf([d.materials, d.material].flat(), d.material_percentages, others)
+  const partly = list(d.material_percentages).length > 0
+  const said = partly ? [] : saidAll(`${p.name} ; ${text(d.materials)}`)
+  const all = partly
+    ? madeOf([d.materials, d.material].flat(), d.material_percentages, others)
+    : said.length && fibers(stated(d.materials)).every((k) => said.includes(k)) && [...said, ...others.flatMap((s) => fibersIn(s.toLowerCase()))]
   const whole = all && [...new Set([...all, ...named])].sort()
   // Percentages that leave something out still name some of the materials.
-  const partly = !whole && list(d.material_percentages).length > 0
+  const o = whole || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named)
   const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
@@ -197,10 +217,10 @@ export function valuesRecord(p) {
     // The card shows eight colors. The rest are only for the filters.
     k: palette.slice(0, 8), kx: [...new Set(palette.slice(8).map(([, hex]) => hex))],
     cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
-    // ox: 1 when the percentages cover everything it is made of, 0 when they don't add up. Otherwise o is what the listing names.
-    o: whole || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named), ox: whole ? 1 : partly ? 0 : null, r: rating(d.rating),
+    // ox: 1 when the listing says what all of it is made of, 0 when other materials could be in it. Otherwise o is what the listing names.
+    o, ox: whole ? 1 : partly || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
-    i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
+    i: text(d.ingredients), t: kind(p), f: facets(p), y: launched(d.brand_launched),
     sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), [list(d.material_percentages), others].flat()) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
