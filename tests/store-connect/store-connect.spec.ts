@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test"
 import { toPrice, toText } from "../../lib/store-connect/clean"
 import { detectStore } from "../../lib/store-connect/detect"
 import { parseFeed } from "../../lib/store-connect/feed"
+import { emailMatchesStore } from "../../lib/store-connect/ownership"
 import { isAllowed } from "../../lib/store-connect/robots"
 import { assertSafeUrl, isPublicAddress } from "../../lib/store-connect/safe-get"
 import { open, seal } from "../../lib/store-connect/secrets"
@@ -169,4 +170,12 @@ test("cleans prices and text", () => {
   expect(toPrice("1.299,00 EUR").price).toBe(1299)
   expect(toPrice("")).toEqual({ price: null, currency: null })
   expect(toText("a&#x1F600;b &unknown; <br>c")).toBe("a😀b &unknown;\nc")
+})
+
+test("a sign-in email only matches its own domain", () => {
+  expect(emailMatchesStore("sam@shop.com", "https://www.shop.com")).toBe(true)
+  expect(emailMatchesStore("sam@shop.com", "https://notshop.com")).toBe(false)
+  expect(emailMatchesStore("sam@gmail.com", "https://shop.com")).toBe(false)
+  expect(emailMatchesStore("sam@com", "https://shop.com")).toBe(false)
+  expect(emailMatchesStore(null, "https://shop.com")).toBe(false)
 })
