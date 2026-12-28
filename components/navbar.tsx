@@ -5,7 +5,6 @@ import type React from "react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,14 +12,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Search, ShoppingCart, Heart, LogOut, Package, Settings, User, X, Store, BarChart3 } from "lucide-react"
+import { Search, ShoppingCart, Heart, LogOut, Settings, User, X, Store, BarChart3 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useAuth } from "@/context/AuthContext"
 
 export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
-  const { user, profile, loading, cartCount, setCartCount } = useAuth()
+  const { user, profile, loading, setCartCount } = useAuth()
   const [searchQuery, setSearchQuery] = useState("")
   const router = useRouter()
 
@@ -76,13 +75,13 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
           </Link>
           <nav className="hidden md:flex items-center space-x-6 text-sm font-medium">
             <Link href="/products" className="text-muted-foreground hover:text-foreground transition-colors">
-              Marketplace
+              Products
             </Link>
-            <Link href="/investors" className="text-muted-foreground hover:text-foreground transition-colors">
-              Investors
+            <Link href="/how-we-check" className="text-muted-foreground hover:text-foreground transition-colors">
+              How we check claims
             </Link>
-            <Link href="/contributors" className="text-muted-foreground hover:text-foreground transition-colors">
-              Contributors
+            <Link href="/about" className="text-muted-foreground hover:text-foreground transition-colors">
+              About
             </Link>
             <Link href="/vendors" className="text-muted-foreground hover:text-foreground transition-colors">
               Vendors
@@ -118,17 +117,6 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
         <div className="flex items-center space-x-4">
           {user && profile?.role !== "vendor" && (
             <>
-              <Link href="/cart">
-                <Button variant="ghost" size="icon" className="relative hover:bg-primary/10">
-                  <ShoppingCart className="h-5 w-5" />
-                  {cartCount > 0 && (
-                    <Badge className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs bg-primary">
-                      {cartCount}
-                    </Badge>
-                  )}
-                </Button>
-              </Link>
-
               <Link href="/favorites">
                 <Button variant="ghost" size="icon" className="hover:bg-primary/10">
                   <Heart className="h-5 w-5" />
@@ -163,21 +151,9 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
-                        <Link href="/orders">
-                          <Package className="mr-2 h-4 w-4" />
-                          Orders
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
                         <Link href="/favorites">
                           <Heart className="mr-2 h-4 w-4" />
                           Favorites
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link href="/cart">
-                          <ShoppingCart className="mr-2 h-4 w-4" />
-                          Cart
                         </Link>
                       </DropdownMenuItem>
                     </>

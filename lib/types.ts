@@ -21,13 +21,6 @@ export interface Certification {
   product_count: number
 }
 
-export interface HomePageClientProps {
-  products: Product[]
-  categories: Category[]
-  certifications: Certification[]
-}
-
-
 export interface Category {
   id: string;
   name: string;
