@@ -56,12 +56,17 @@ export default async function VendorProductsPage() {
             <h1 className="text-3xl font-bold">Products</h1>
             <p className="text-muted-foreground">Manage your product listings</p>
           </div>
-          <Link href="/vendor/products/new">
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Product
-            </Button>
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/vendor/connect">
+              <Button variant="outline">Connect your store</Button>
+            </Link>
+            <Link href="/vendor/products/new">
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Product
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {/* Search and Filters */}
