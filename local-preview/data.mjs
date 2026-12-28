@@ -4,6 +4,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import zlib from "node:zlib"
+import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
 
 const ENV_FILE = process.env.MOMM_PREVIEW_ENV || path.join(os.homedir(), ".momm-preview/preview.env")
 const EXPORT_DIR =
@@ -117,11 +118,12 @@ export async function loadRaw() {
   return raw
 }
 
-const DETAIL_FIELDS = new Set(
-  `claims ingredients rating made_in origin_claim packaging_material packaging packaging_recyclable
+const DETAIL_FIELDS = new Set([
+  ...COLLECTED, ...COLLECTED_YES, ...MEASURED, "where_to_buy", "brand_launched",
+  ...  `claims ingredients rating made_in origin_claim packaging_material packaging packaging_recyclable
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
-   handmade_or_batch allergens active_ingredients place_of_sourcing barcode`.split(/\s+/),
-)
+   handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode`.split(/\s+/),
+])
 
 // Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
 export const CATEGORY_RULES = [
@@ -137,7 +139,8 @@ export const CATEGORY_RULES = [
   ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|(?<!(body|cleansing|bath) )\bmilk\b(?! (bag|bath))|juice|seasoning/],
   ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
   ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
-  ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|furniture|repellent|zero waste/],
+  ["Furniture", /\b(sofa|couch|(arm|dining|office|lounge|accent|side) ?chair|(coffee|dining|side|end|bedside|console) table|desk|dresser|book(case|shelf)|nightstand|bed ?frame|headboard|ottoman|stool|furniture)s?\b(?!.*(clean|polish|wax|spray))/],
+  ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|repellent|zero waste/],
   ["Hair", /\bhair|shampoo|conditioner|scalp|pomade|\bcurl|styling|detangl|heat protectant|dry shampoo/],
   ["Face", /\bfac(e|ial)\b|moistur|serum|toner|cleanser|eye cream|exfoliat|sheet mask|mud mask|night cream|acne|blemish|\blip|skin ?care|scrub mask|retinol/],
   ["Bath and body", /body|bath|soap|lotion|deodorant|antiperspirant|\bhand\b|foot|shower|massage|carrier oil|balm|salve|butter|scrub|wipes?|cotton swab|sanitizer|eczema|scar|cream|\boil\b|after shave/],
@@ -183,6 +186,14 @@ function shorten(quote) {
   return best.length < 190 ? best : best.slice(0, 180).replace(/\s\S*$/, "") + "…"
 }
 
+// Certifiers and shops name the same product slightly differently: "Bathroom Cleaner Starter Set".
+const sameName = (name) =>
+  String(name || "")
+    .replace(/ (starter set|tablet refills|refills)$/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+
 export function build(raw) {
   const details = new Map()
   for (const { product_uid, field, value } of raw.details) {
@@ -193,8 +204,13 @@ export function build(raw) {
     else if (!(field in d)) d[field] = field === "origin_claim" ? shorten(value) : value
   }
   const certs = new Map()
+  const named = new Map()
   for (const c of raw.certifications) {
-    if (/^named product/i.test(c.scope || "")) continue // covers one named product, not the brand
+    if (/^named product/i.test(c.scope || "")) {
+      // Covers one named product, not the brand, so it only goes on a product with the same name.
+      if (sameName(c.certified_product)) named.set(`${c.site}|${sameName(c.certified_product)}|${c.certification}`, c)
+      continue
+    }
     if (!certs.has(c.site)) certs.set(c.site, [])
     certs.get(c.site).push(c)
   }
@@ -205,6 +221,7 @@ export function build(raw) {
     if (!possible.has(key)) possible.set(key, new Map())
     possible.get(key).set(c.certification, c) // one entry per certification
   }
+  const namedTypes = [...new Set([...named.values()].map((c) => c.certification))]
   const products = raw.products.map((p) => {
     // Some certified companies are shops that also sell other makers' goods.
     // The shop's certification says nothing about those goods, so it isn't shown on them.
@@ -220,6 +237,7 @@ export function build(raw) {
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
       category: category(p.product_type, p.name),
+      type: String(p.product_type || "").trim() || null,
       // Sustaimarket is closing and gives no currency, so its prices would mislead.
       price: sustaimarket || p.price == null || p.price === "" ? null : Number(p.price),
       currency: p.currency || null,
@@ -229,15 +247,19 @@ export function build(raw) {
       images: (p.image_urls || []).map((i) => (typeof i === "string" ? i : i.url)).filter(Boolean),
       details: details.get(p.product_uid) || {},
       certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
+      productCertifications:
+        sustaimarket || resold ? [] : namedTypes.map((t) => named.get(`${site}|${sameName(p.name)}|${t}`)).filter(Boolean),
     }
+    // Sustaimarket is closing, so it is never offered as a place to buy.
+    const shops = [out.details.where_to_buy || []].flat().filter((s) => /^https:\/\//.test(s?.url || "") && !/sustaimarket/i.test(s.url + s.seller))
+    delete out.details.where_to_buy
+    if (!shops.length && !sustaimarket && /^https:\/\//.test(out.url || ""))
+      shops.push({ seller: out.soldBy || out.brand, seller_type: resold ? "retailer" : "brand", url: out.url })
+    out.shops = shops
     // Kept apart from certifications, so they never reach the badges or the certification filter.
     out.possibleMatches = resold
       ? []
       : [...(possible.get(`${site}|${p.brand}`) || possible.get(`${p.source}|${p.brand}`) || new Map()).values()]
-    out.search = [out.name, out.brand, out.soldBy, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
-      .flat(2)
-      .join(" ")
-      .toLowerCase()
     return out
   })
   // Products with photos and details first, so the shop opens on the most complete ones.

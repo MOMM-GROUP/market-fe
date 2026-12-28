@@ -5,8 +5,8 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { loadRaw, build, certName } from "./data.mjs"
+import { valuesRecord } from "./values.mjs"
 
-const PER_PAGE = 48
 // Sustaimarket photos saved on this computer. They are read in place because the download may still be running.
 const PHOTO_DIR =
   process.env.MOMM_PHOTO_DIR ||
@@ -23,29 +23,21 @@ function images(p) {
 }
 const page = fs.readFileSync(new URL("./public/index.html", import.meta.url))
 
-const facet = (items, key) => {
-  const n = new Map()
-  for (const p of items) for (const v of [key(p)].flat()) if (v) n.set(v, (n.get(v) || 0) + 1)
-  return [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-}
-const card = (p) => ({
-  id: p.id,
-  name: p.name,
-  brand: p.brand,
-  price: p.price,
-  currency: p.currency,
-  image: images(p)[0] || null,
-  badge: p.certifications[0] ? certName(p.certifications[0]) : null,
-})
+const scripts = new Map(
+  ["icons.js", "rules.js", "app.js"].map((f) => [`/${f}`, fs.readFileSync(new URL(`./public/${f}`, import.meta.url))]),
+)
 
 export function createServer(store, port) {
   const { products, byId } = store
-  const meta = {
-    total: products.length,
-    category: facet(products, (p) => p.category),
-    brand: facet(products, (p) => p.brand),
-    made: facet(products, (p) => p.details.made_in),
-    cert: facet(products, (p) => [...new Set(p.certifications.map(certName))]),
+  const records = products.map((p) => [p, valuesRecord(p)])
+  // The whole list goes to the page once, so filters answer without another request.
+  const shopList = () => {
+    // One folder listing instead of a lookup per product.
+    const saved = new Set((fs.existsSync(PHOTO_DIR) ? fs.readdirSync(PHOTO_DIR) : []).map((f) => f.split(".")[0]))
+    return records.map(([p, r]) => {
+      const number = p.uid.slice(p.uid.lastIndexOf(":") + 1)
+      return { ...r, im: p.from === "Sustaimarket" && saved.has(number) ? `/photo/${number}` : p.images[0] }
+    })
   }
   const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`])
   return http.createServer((req, res) => {
@@ -56,7 +48,7 @@ export function createServer(store, port) {
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
         "content-security-policy":
-          "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+          "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       })
       res.end(body)
     }
@@ -65,32 +57,27 @@ export function createServer(store, port) {
     if (!hosts.has(req.headers.host)) return send(403, "text/plain", "Forbidden")
     if (req.method !== "GET") return send(405, "text/plain", "Read only")
     const url = new URL(req.url, "http://localhost")
-    const q = url.searchParams
     if (url.pathname === "/") return send(200, "text/html; charset=utf-8", page)
+    if (scripts.has(url.pathname)) return send(200, "text/javascript; charset=utf-8", scripts.get(url.pathname))
     if (url.pathname.startsWith("/photo/")) {
       const photo = savedPhoto(url.pathname.slice(7))
       return photo ? send(200, photo.type, fs.readFileSync(photo.file)) : send(404, "text/plain", "Not found")
     }
-    if (url.pathname === "/api/meta") return json(meta)
+    if (url.pathname === "/api/products") return json(shopList())
     if (url.pathname === "/api/product") {
-      const p = byId.get(q.get("id"))
+      const p = byId.get(url.searchParams.get("id"))
       if (!p) return json({ error: "Not found" }, 404)
       // Where a product came from stays in the database but isn't shown to visitors.
-      const { search, from, uid, ...rest } = p
+      const { from, uid, ...rest } = p
       if (from === "Sustaimarket") Object.assign(rest, { url: null, noShopLink: true })
-      return json({ ...rest, images: images(p), certifications: p.certifications.map((c) => ({ ...c, label: certName(c) })) })
-    }
-    if (url.pathname === "/api/products") {
-      const words = (q.get("q") || "").toLowerCase().split(/\s+/).filter(Boolean)
-      const is = (k, v) => !q.get(k) || q.get(k) === v
-      const found = products.filter(
-        (p) =>
-          is("category", p.category) && is("brand", p.brand) && is("made", p.details.made_in) &&
-          (!q.get("cert") || p.certifications.some((c) => certName(c) === q.get("cert"))) &&
-          words.every((w) => p.search.includes(w)),
-      )
-      const start = Math.max(0, parseInt(q.get("start"), 10) || 0)
-      return json({ total: found.length, items: found.slice(start, start + PER_PAGE).map(card) })
+      const label = ({ site, ...c }) => ({ ...c, label: certName(c) })
+      return json({
+        ...rest,
+        images: images(p),
+        certifications: p.certifications.map(label),
+        productCertifications: p.productCertifications.map(label),
+        possibleMatches: p.possibleMatches.map(label),
+      })
     }
     send(404, "text/plain", "Not found")
   })

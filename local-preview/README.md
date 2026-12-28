@@ -23,4 +23,11 @@ Sustaimarket photos come from the saved photo folder when available. Other photo
 
 The connection to Supabase is encrypted. To also check the server's certificate, download it from the Supabase dashboard and set `MOMM_PREVIEW_CA_FILE` to its path.
 
+## Values map, quiz and filters
+
+- `public/rules.js`: which certificate or claim counts for which filter and map piece, how well each label is checked, and which filters show in which category.
+- `values.mjs` and `facets.mjs`: which of those each product has, read from its collected details and, for things like scent or pack size, its name.
+- A company's certificate never counts as the product's. A certificate for one named product only shows on that product.
+- Favorites and quiz answers are saved in the browser on this computer, nowhere else.
+
 This repository is public, so never commit catalog data or logins here.

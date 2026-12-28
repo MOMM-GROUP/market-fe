@@ -3,6 +3,8 @@ import assert from "node:assert/strict"
 import http from "node:http"
 import { build, category } from "./data.mjs"
 import { createServer } from "./server.mjs"
+import { facets } from "./facets.mjs"
+import { colors, onlyMaterial, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
 const store = build({
@@ -20,7 +22,8 @@ const store = build({
   ],
   certifications: [
     { site: "example.com", certification: "B Corp", certifier: "B Lab", scope: "company" },
-    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Rose Soap Refills" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Lemon Soap" },
   ],
   nameMatches: [
     { site: "sustaimarket.com", brand: "Other", certification: "B Corp", certifier: "B Lab", scope: "company" },
@@ -37,8 +40,9 @@ test("joins details and brand certifications, and drops unlisted fields", () => 
   assert.equal(p.brand, "Example")
 })
 
-test("serves only this computer, read only", async () => {
+test("serves only this computer, read only", async (t) => {
   const server = createServer(store, 0)
+  t.after(() => server.close())
   await new Promise((r) => server.listen(0, "127.0.0.1", r))
   const { port } = server.address()
   const ask = (path, host = "localhost:0", method = "GET") =>
@@ -48,12 +52,16 @@ test("serves only this computer, read only", async () => {
         res.on("data", (d) => (body += d)).on("end", () => ok({ status: res.statusCode, body }))
       }).end(),
     )
-  assert.equal((await ask("/api/meta", "evil.example")).status, 403)
-  assert.equal((await ask("/api/meta", "localhost:0", "POST")).status, 405)
+  assert.equal((await ask("/api/products", "evil.example")).status, 403)
+  assert.equal((await ask("/api/products", "localhost:0", "POST")).status, 405)
   assert.equal((await ask("/photo/..%2F..%2Fsecret")).status, 404)
-  const found = JSON.parse((await ask("/api/products?q=rose+vegan&cert=Certified+B+Corp")).body)
-  assert.deepEqual(found.items.map((i) => i.name), ["Rose Soap"])
-  server.close()
+  assert.equal((await ask("/data.mjs")).status, 404)
+  assert.equal((await ask("/app.js")).status, 200)
+  const items = JSON.parse((await ask("/api/products")).body)
+  assert.equal(items.length, 3)
+  assert.deepEqual(items.find((i) => i.n === "Rose Soap").s, ["vegan", "organic"])
+  for (const body of [items, JSON.parse((await ask(`/api/product?id=${get("sustaimarket.com:2").id}`)).body)])
+    assert.doesNotMatch(JSON.stringify(body), /sustaimarket/i)
 })
 
 test("puts products in the narrowest matching category", () => {
@@ -91,4 +99,61 @@ test("doesn't reveal a product's origin in its id or show a price without a curr
   assert.match(p.id, /^[0-9a-f]{16}$/)
   assert.equal(p.price, null)
   assert.equal(store.byId.size, store.products.length)
+})
+
+test("a certificate for one named product stays on that product", () => {
+  assert.deepEqual(get(uid).productCertifications.map((c) => c.certified_product), ["Rose Soap Refills"])
+  assert.deepEqual(valuesRecord(get(uid)).e.sort(), ["bcorp", "epa"])
+  for (const other of ["example.com:3", "sustaimarket.com:2"]) {
+    assert.deepEqual(get(other).productCertifications, [])
+    assert.equal(valuesRecord(get(other)).e, undefined)
+  }
+})
+
+test("a company-wide record never counts as a product certificate", () => {
+  const p = { ...get(uid), productCertifications: [], certifications: [{ certification: "EPA Safer Choice" }] }
+  assert.equal(valuesRecord(p).e, undefined)
+})
+
+test("reads colors and single materials", () => {
+  assert.deepEqual(colors("Brief in Sage Green"), [["Sage Green", "#a3ad8a"]])
+  assert.deepEqual(colors("Soap", ["Star Signs", "Bubblegum Pink"]), [["Bubblegum Pink", "#f78fb8"]])
+  assert.deepEqual(colors("Made in Portugal"), [])
+  assert.equal(onlyMaterial("Soft cotton", ["100% organic cotton"]), "cotton")
+  assert.equal(onlyMaterial("", ["95% cotton", "5% elastane"]), null)
+  assert.equal(onlyMaterial("Cotton with a polyester lining", ["100% cotton"]), null)
+  assert.equal(onlyMaterial("Cotton", null), null)
+})
+
+test("reads category details from collected fields first, then the name", () => {
+  const read = (category, name, details = {}) => facets({ category, name, details })
+  assert.deepEqual(read("Clothing", "Tee", { size: ["S", "xxl", "90 Count"] }).clothing_size, ["S", "2XL"])
+  assert.deepEqual(read("Hair", "Rosemary Shampoo for Curly Hair - 2 Pack, 12 oz"), {
+    pack_count: ["2 to 3"], scent: ["Mint and eucalyptus"], hair_type: ["Curly or coily"], size_group: ["Regular, up to 12 oz"],
+  })
+  assert.deepEqual(read("Vitamins and wellness", "Zinc Gummies - 90 Count").serving_count, ["61 to 120"])
+  assert.deepEqual(read("Mouth care", "Mint Toothpaste - Fluoride-Free").fluoride, ["No fluoride"])
+  assert.deepEqual(read("Furniture", "Oak Desk", { room: ["Office"], width: { inches: 24.5, original: "62 cm" } }), { room: ["Office"], width: 24.5 })
+  assert.deepEqual(read("Laundry and cleaning", "Dry Skin Soap"), {})
+  assert.equal(category("Dining Table", ""), "Furniture")
+  assert.equal(category("Furniture Cleaners & Polish", ""), "Other")
+})
+
+test("lists where to buy, never Sustaimarket", () => {
+  assert.deepEqual(get(uid).shops, [{ seller: "Example", seller_type: "brand", url: "https://example.com/a" }])
+  assert.deepEqual(get("sustaimarket.com:2").shops, [])
+  const built = build({
+    origin: "test", certifications: [], products: [{ product_uid: "a.com:1", source: "a.com", brand: "A", name: "Soap", source_url: "https://a.com/1" }],
+    details: [{ product_uid: "a.com:1", field: "where_to_buy", value: [
+      { seller: "Amazon", seller_type: "amazon", url: "https://www.amazon.com/dp/1" },
+      { seller: "Sustaimarket", seller_type: "retailer", url: "https://sustaimarket.com/x" },
+      { seller: "Odd", seller_type: "retailer", url: "javascript:alert(1)" },
+    ] }],
+  })
+  assert.deepEqual(built.products[0].shops.map((s) => s.seller), ["Amazon"])
+})
+
+test("new brands use the brand's own launch date", () => {
+  assert.equal(valuesRecord({ ...get(uid), details: { brand_launched: "2025-07" } }).y, 2025.5)
+  assert.equal(valuesRecord(get(uid)).y, undefined)
 })
