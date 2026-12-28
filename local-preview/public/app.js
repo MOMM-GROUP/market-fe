@@ -16,12 +16,13 @@ const mark = (l) =>
 // A mark that explains itself on hover, focus or tap.
 const why = (l, g) =>
   `<button type="button" class="why" data-lv="${l}"${g ? ` data-goal="${g}"` : ""} aria-label="${LEVEL[l][0]}. What does this mean?" aria-expanded="false">${mark(l)}</button>`
+// Everything shows until the shopper picks a value.
 const DEF = () => ({
-  areas: ["mat", "waste"],
+  areas: [],
   stages: STAGES.map((s) => s[0]),
   cells: null,
   proof: 1,
-  on: true,
+  on: false,
   all: false,
   fav: false,
   goals: [],
@@ -245,13 +246,16 @@ function drawMap() {
     n = {}
   for (const p of P) for (const c in p.g2) if (p.g2[c] >= S.proof) n[c] = (n[c] || 0) + 1
   const mx = Math.log(1 + Math.max(1, ...Object.values(n)))
-  let h = ""
+  // Striped pieces have no data behind them, so they don't read as a poor score.
+  const stripes = (id, base) =>
+    `<pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${base}"/><path d="M0 0V8" stroke="light-dark(#b9c5d2,#4d617c)" stroke-width="2.5"/></pattern>`
+  let h = `<defs>${stripes("none", "light-dark(#f1f5f8,#1c2a3f)")}${stripes("none-on", "light-dark(#c9ece8,#17494a)")}</defs>`
   AREAS.forEach(([a, an], k) => {
     STAGES.forEach(([s, sn], i) => {
       const c = cell(s, a),
         on = cs.has(c),
         q = n[c] || 0
-      h += `<polygon class="c" tabindex="0" role="button" aria-pressed="${on}" data-c="${c}" points="${poly(R0 + i * RW, R0 + (i + 1) * RW, k)}" fill="${on ? `color-mix(in oklab,#12a594 ${Math.round(35 + (65 * Math.log(1 + q)) / mx)}%,light-dark(#fff,#0f2f33))` : "light-dark(#fff,#26354c)"}" aria-label="${sn}, ${an}: ${q} products"/>`
+      h += `<polygon class="c" tabindex="0" role="button" aria-pressed="${on}" data-c="${c}" points="${poly(R0 + i * RW, R0 + (i + 1) * RW, k)}" fill="${P.length && !q ? `url(#none${on ? "-on" : ""})` : on ? `color-mix(in oklab,#12a594 ${Math.round(35 + (65 * Math.log(1 + q)) / mx)}%,light-dark(#fff,#0f2f33))` : "light-dark(#fff,#26354c)"}" aria-label="${sn}, ${an}: ${q ? q + " products" : "no data yet"}"/>`
     })
     const m = [(pt(1, k)[0] + pt(1, k + 1)[0]) / 2, (pt(1, k)[1] + pt(1, k + 1)[1]) / 2],
       ix = m[0] * (k % 3 ? 276 : 262),
@@ -275,13 +279,13 @@ function say(c) {
         ? wanted()
             .map((a) => AREAS.find((x) => x[0] === a)[1])
             .join(", ")
-        : "Nothing picked yet"
-    }</b><br>Darker pieces have more products behind them.`
+        : "Nothing picked yet, so everything shows"
+    }</b><br>${picked.size ? "Darker pieces have more products behind them. " : ""}Striped pieces have no data yet.`
     return
   }
   const [s, a] = c.split("-"),
     n = P.filter((p) => (p.g2[c] || 0) >= S.proof).length
-  el.innerHTML = `<b>${STAGES.find((x) => x[0] === s)[1]}, ${AREAS.find((x) => x[0] === a)[1].toLowerCase()}</b><br>${n ? n.toLocaleString() + " products have something here" : "No product tells us anything here yet"}`
+  el.innerHTML = `<b>${STAGES.find((x) => x[0] === s)[1]}, ${AREAS.find((x) => x[0] === a)[1].toLowerCase()}</b><br>${n ? n.toLocaleString() + " products have something here" : S.proof > 1 ? "No data with this much proof yet" : "No data yet"}`
 }
 function toggleArea(a) {
   S.areas = S.areas.includes(a) ? S.areas.filter((x) => x !== a) : [...S.areas, a]
