@@ -116,7 +116,12 @@ export function addBatches(raw, batches) {
     const files = (kind) => latest(new RegExp(`^batch${batch}[a-z]?_${kind}_\\d{4}-.*\\.jsonl\\.gz$`))
     const products = files("products(_own|_resold)?_slim").flatMap(read)
     if (!products.length) throw new Error(`No product files for batch ${batch} in ${EXPORT_DIR}.`)
-    for (const r of products) if (!known.has(r.product_uid)) added.set(r.product_uid, fromExport(r))
+    for (const r of products) {
+      if (known.has(r.product_uid)) continue
+      added.set(r.product_uid, fromExport(r))
+      // The files keep an item's other colors on the product; the database has them with the details.
+      if (r.versions) details.push({ product_uid: r.product_uid, field: "versions", value: r.versions })
+    }
     for (const file of files("details(_own|_resold)?"))
       for (const d of read(file)) if (added.has(d.product_uid) && DETAIL_FIELDS.has(d.field)) details.push(d)
   }
