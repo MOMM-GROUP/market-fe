@@ -146,7 +146,7 @@ function prep(p) {
   p.low = [p.n, p.b, p.by, p.c, p.w, p.s, p.i].flat().join(" ").toLowerCase()
   p.top = Math.max(0, ...p.ev.filter((e) => !e.scope).map((e) => e.lv))
   p.topc = Math.max(0, ...p.ev.map((e) => e.lv))
-  p.cn = (p.k || []).map((k) => colorName(k[1]))
+  p.cn = p.cf || (p.k || []).map((k) => colorName(k[1]))
   p.gl = {}
   for (const e of p.ev) for (const g of USES[e.k] || []) p.gl[g] = Math.max(p.gl[g] || 0, e.lv)
   // Each value: how well it is backed up, or -1 when the listing says otherwise. Missing means not known.
@@ -161,8 +161,9 @@ function prep(p) {
 }
 function own(p, k) {
   if (k === "usa") return p.w ? (p.w === "United States" ? 1 : -1) : 0
-  if (k === "cotton") return p.o ? (p.o.join() === "cotton" ? 1 : -1) : p.sy ? -1 : 0
-  if (k === "natural") return p.o?.every((m) => NATURAL.includes(m)) ? 1 : p.sy ? -1 : 0
+  // Yes needs percentages that cover all of it. Naming another material is enough for a no.
+  if (k === "cotton") return p.o?.some((m) => m !== "cotton") || p.sy ? -1 : p.ox ? 1 : 0
+  if (k === "natural") return p.sy ? -1 : p.ox && p.o.every((m) => NATURAL.includes(m)) ? 1 : 0
   return 0
 }
 const has = (p, k) => (p.v[k] || 0) >= S.proof
@@ -499,6 +500,17 @@ document.addEventListener("click", (e) => {
   } else if (!e.target.closest("#cats,#catm")) closeMenu()
 })
 
+// Where a size comes in the list: letters, babies' sizes, children's, then numbers.
+function sizeAt(v) {
+  const n = parseFloat(/[\d.]+/.exec(v)?.[0] ?? 0),
+    letter = SIZE_ORDER.indexOf(v)
+  if (letter >= 0) return letter - 100
+  if (v === "Newborn") return -1
+  if (/month/.test(v)) return n
+  if (/^\d+T$|year|and up$/.test(v) && !/SPF/.test(v)) return 24 + n * 12
+  return 2000 + n + (/^(Over|Large)/.test(v) ? 0.5 : 0)
+}
+
 // ---- sidebar
 let openS = new Set([
   "Materials",
@@ -522,19 +534,36 @@ function drawSide() {
   const cb = P.filter((p) => test(p, "colors")),
     lb = P.filter((p) => test(p, "labels")),
     base = P.filter((p) => test(p, "goals")),
-    others = (p, k) => S.goals.every((g) => g === k || (p.gl[g] || 0) >= Math.max(1, S.lv)),
+    least = Math.max(1, S.lv),
+    goalN = {},
     grp = (n, b) =>
       `<details data-g="${n}"${openS.has(n) ? " open" : ""}><summary>${n}</summary><div>${b}</div></details>`
+  // How many products each goal would leave, counted in one pass.
+  for (const p of base) {
+    const missing = S.goals.filter((g) => (p.gl[g] || 0) < least)
+    if (missing.length > 1) continue
+    for (const k in p.gl) if (p.gl[k] >= least && (!missing.length || missing[0] === k)) goalN[k] = (goalN[k] || 0) + 1
+  }
   // One row per goal, with a mark for each kind of proof we have for it.
   const goal = (g) => {
     const on = S.goals.includes(g.k)
     if (!on && !some((p) => p.gl[g.k])) return ""
-    const n = base.filter((p) => (p.gl[g.k] || 0) >= Math.max(1, S.lv) && others(p, g.k)).length
+    const n = goalN[g.k] || 0
     return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-goal-on="${g.k}" id="g-${g.k}"${on ? " checked" : ""}><span>${esc(g.a || g.n)}</span></label>${LV[g.k].map((l) => why(l, g.k)).join("")}<em>${n.toLocaleString()}</em></div>`
   }
   const top = (f, n) => {
     const c = {}
-    inCat.forEach((p) => f(p) && (c[f(p)] = (c[f(p)] || 0) + 1))
+    for (const p of inCat) {
+      const v = f(p)
+      if (v) c[v] = (c[v] || 0) + 1
+    }
+    return Object.keys(c)
+      .sort((a, b) => c[b] - c[a])
+      .slice(0, n)
+  }
+  const topMany = (f, n) => {
+    const c = {}
+    for (const p of inCat) for (const v of f(p) || []) c[v] = (c[v] || 0) + 1
     return Object.keys(c)
       .sort((a, b) => c[b] - c[a])
       .slice(0, n)
@@ -545,14 +574,30 @@ function drawSide() {
   const facet = ({ k, n: name, cats }) => {
     const on = S.facets[k] || []
     if (cats && !cats.some((c) => S.cat.includes(c)) && !on.length) return ""
+    const ordered = IN_ORDER.includes(k)
     const all = new Map()
     for (const p of inCat) for (const v of p.f[k] || []) all.set(v, (all.get(v) || 0) + 1)
-    if (!on.length && (all.size < 2 || [...all.values()].reduce((a, b) => a + b, 0) < 5)) return ""
-    const pool = P.filter((p) => p.f[k] && test(p, "facet:" + k)),
-      at = (v) => SIZE_ORDER.indexOf(v)
+    if (
+      !on.length &&
+      ([...all.values()].filter((n) => ordered || n > 2).length < 2 || [...all.values()].reduce((a, b) => a + b, 0) < 5)
+    )
+      return ""
+    const pool = P.filter((p) => p.f[k] && test(p, "facet:" + k))
+    if (k === "phone_model")
+      // More than a hundred, so these are a list to pick from.
+      return grp(
+        name,
+        `<label class="f">Pick your phone<select id="phone" data-addfacet="${k}">${opts(
+          [...all.keys()].filter((v) => !on.includes(v)).sort((a, b) => b.localeCompare(a, "en", { numeric: true })),
+          "",
+          on.length ? "Add another" : "Any phone",
+        )}</select></label>${on.map((v) => `<button type="button" class="chip" data-x="facet:${k}" data-v="${esc(v)}">${esc(v)} <span aria-label="remove">×</span></button>`).join("")}`,
+      )
     const values = [...all]
-      .sort((a, b) => (at(a[0]) >= 0 && at(b[0]) >= 0 ? at(a[0]) - at(b[0]) : b[1] - a[1]))
-      .slice(0, 24)
+      .filter(([v, n]) => n > 2 || ordered || on.includes(v))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, ordered ? 40 : 16)
+      .sort((a, b) => (ordered ? sizeAt(a[0]) - sizeAt(b[0]) : 0))
     return grp(
       name,
       values
@@ -601,7 +646,7 @@ function drawSide() {
     if (n === "Materials" && (S.only.length || some((p) => p.o)))
       return checks(
         "only",
-        uniq([...S.only, ...inCat.flatMap((p) => p.o || [])]).sort(),
+        uniq([...FABRICS, ...S.only, ...topMany((p) => p.o, 14)]),
         (p, v) => p.o?.includes(v) && p.o.every((m) => m === v || S.only.includes(m)),
       )
     return ""
@@ -609,9 +654,11 @@ function drawSide() {
   const after = (n) =>
     n === "Ingredients to avoid" && (S.avoid || some((p) => p.i))
       ? `<label class="f">Something else<input type="text" id="avoid" value="${esc(S.avoid)}" placeholder="coconut, limonene"></label>`
-      : n === "People and animals" && some((p) => p.gl.vegetarian)
-        ? '<p class="mu sm hint">Vegan and vegetarian go by the brand’s or seller’s word. Most of these listings don’t give ingredients we can check.</p>'
-        : ""
+      : n === "Materials" && some((p) => p.o)
+        ? '<p class="mu sm hint">Pick as many as you like. You’ll see products where every material the listing names is one you picked.</p>'
+        : n === "People and animals" && some((p) => p.gl.vegetarian)
+          ? '<p class="mu sm hint">Vegan and vegetarian go by the brand’s or seller’s word. Most of these listings don’t give ingredients we can check.</p>'
+          : ""
   $("#side").innerHTML =
     `<div class="my"><label class="ck"><input type="checkbox" id="on"${S.on ? " checked" : ""}><b>Filter by my values</b></label><label class="ck"><input type="checkbox" id="all"${S.all ? " checked" : ""}>Must match every value</label><label class="ck"><input type="checkbox" id="fav"${S.fav ? " checked" : ""}>Only my favorites</label>${RULES.length ? `<label class="ck"><input type="checkbox" id="prof"${S.prof ? " checked" : ""}>Use my profile rules</label>` : ""}<a class="sm" href="#profile">${RULES.length ? "Change my profile" : "Rules for one category, like gluten free only in food"}</a></div>
  <label class="f">Search<input type="text" id="q" value="${esc(S.q)}" placeholder="toothbrush, towel, brand"></label>` +
@@ -700,7 +747,7 @@ function drawSide() {
         "brand",
         "brand",
         "Pick as many as you like",
-        top((p) => p.b, 1e4).sort((a, b) => a.localeCompare(b)),
+        top((p) => p.b, 1e4).sort(new Intl.Collator("en").compare),
         "All brands",
       ),
     ) +
@@ -836,8 +883,9 @@ const badge = (p) =>
   wheel(Object.fromEntries(AREAS.map(([a]) => ["x-" + a, Math.max(...STAGES.map(([s]) => p.g2[cell(s, a)] || 0))])), [
     "x",
   ])
+const maker = (shop) => (shop ? `Maker not stated, sold by ${shop}` : "Maker not stated")
 const card = (p) =>
-  `<div class="p"><a href="#p=${p.id}">${photo(p.im, p.n, 500)}<small class="mu">${esc(p.b)}</small><b>${esc(p.n)}</b>${S.vals.length ? ranks(p) : ""}${
+  `<div class="p"><a href="#p=${p.id}">${photo(p.im, p.n, 500)}<small class="mu">${esc(p.b || maker(p.by))}</small><b>${esc(p.n)}</b>${S.vals.length ? ranks(p) : ""}${
     p.k
       ? `<span class="dotz" aria-label="Colors: ${esc(p.k.map((k) => k[0]).join(", "))}">${p.k
           .slice(0, 7)
@@ -1006,7 +1054,7 @@ const vague = (p) => {
 }
 function quick(p) {
   $("#dlg").innerHTML =
-    `<div class="dh">${photo(p.im, p.n, 250)}<div><span class="mu">${esc(p.b)}</span><h2 id="dt">${esc(p.n)}</h2><b>${esc(money(p))}</b>${p.r ? ` &nbsp; ★ ${p.r[0]} from ${p.r[1].toLocaleString()} reviews` : ""}<p class="acts"><a class="cta" href="#p=${p.id}">See full details</a>${heart(p)}</p></div><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    `<div class="dh">${photo(p.im, p.n, 250)}<div><span class="mu">${esc(p.b || maker(p.by))}</span><h2 id="dt">${esc(p.n)}</h2><b>${esc(money(p))}</b>${p.r ? ` &nbsp; ★ ${p.r[0]} from ${p.r[1].toLocaleString()} reviews` : ""}<p class="acts"><a class="cta" href="#p=${p.id}">See full details</a>${heart(p)}</p></div><button class="x" type="button" data-close aria-label="Close">×</button></div>
  ${timeline(p)}<div class="two"><div>${mine(p)}<h3>The company</h3>${company(p)}</div><div>${p.k ? "<h3>Colors</h3>" + colorDots(p) : ""}</div></div>`
   const d = $("#dlg")
   if (!d.open) d.showModal()
@@ -1130,6 +1178,7 @@ document.addEventListener("change", (e) => {
   const t = e.target,
     i = t.id
   if (t.dataset.facet) togFacet(t.dataset.facet, t.value)
+  else if (t.dataset.addfacet) t.value && togFacet(t.dataset.addfacet, t.value)
   else if (t.dataset.shop) tog("shops", t.dataset.shop)
   else if (t.dataset.label) tog("labels", t.dataset.label)
   else if (t.dataset.goalOn) tog("goals", t.dataset.goalOn)
@@ -1309,7 +1358,32 @@ const FIELDS = {
   active_ingredients: "Active ingredients",
   allergens: "Allergens",
   warnings: "Warnings",
+  supplement_facts: "Supplement facts",
+  serving_size: "Serving size",
+  serving_count: "Servings",
+  key_nutrients: "Key nutrients",
+  dietary: "Diet",
+  testing_mark_claimed: "Testing it claims",
+  lot_test_link: "Test results",
+  certificate_link: "Certificate",
+  sizes_available: "Sizes in stock",
+  clothing_size: "Sizes made",
+  shoe_size: "Shoe sizes made",
+  shoe_width: "Shoe width",
+  fit: "Fit",
+  length: "Length",
+  rise: "Rise",
+  inseam: "Inseam",
+  sleeve: "Sleeve",
+  neckline: "Neckline",
+  heel_height: "Heel height",
+  gender_or_audience: "Made for",
+  age_range: "Age",
+  phone_model: "Fits these phones",
   materials: "Materials",
+  material: "Main materials",
+  material_percentages: "What it’s made of",
+  fabric_weight: "Fabric weight",
   origin_claim: "Where it’s made",
   place_of_sourcing: "Sourced from",
   packaging_material: "Packaging material",
@@ -1317,10 +1391,49 @@ const FIELDS = {
   packaging_recyclable: "Recyclable packaging",
   packaging_refillable: "Refillable packaging",
   size: "Size",
+  volume: "Volume",
+  net_weight: "Net weight",
+  unit_count: "Count",
+  pack_count: "Pack of",
+  colors_available: "Colors in stock",
   color: "Color",
   scent: "Scent",
   flavor: "Flavor",
   dimensions: "Dimensions",
+  width: "Width",
+  depth: "Depth",
+  height: "Height",
+  capacity: "Holds",
+  weight_capacity: "Weight it holds",
+  bed_size: "Bed size",
+  thread_count: "Thread count",
+  firmness: "Firmness",
+  seats: "Seats",
+  room: "Room",
+  assembly: "Assembly",
+  finish: "Finish",
+  metal: "Metal",
+  stone: "Stone",
+  skin_type: "Skin type",
+  hair_type: "Hair type",
+  spf: "Sun protection",
+  absorbency: "Absorbency",
+  animal: "Animal",
+  life_stage: "Life stage",
+  use: "Use it for",
+  loads: "Loads",
+  burn_time: "Burn time",
+  roast: "Roast",
+  caffeine: "Caffeine",
+  dishwasher_safe: "Dishwasher safe",
+  dishwasher_note: "In the dishwasher",
+  microwave_safe: "Microwave safe",
+  oven_safe: "Oven safe",
+  leakproof: "Leakproof",
+  leak_resistance_note: "Leaks",
+  insulated: "Insulated",
+  directions: "How to use it",
+  care: "Care",
   claims: "Product claims",
   ownership_claim: "Ownership",
   handmade_or_batch: "How it’s made",
@@ -1332,11 +1445,20 @@ const fieldText = (k, v) =>
     ? "“" + v + "”"
     : /recyclable|refillable/.test(k)
       ? "Yes, says the brand"
-      : Array.isArray(v)
-        ? v.join(", ")
-        : typeof v === "object"
-          ? JSON.stringify(v)
-          : v
+      : /_safe$|leakproof|insulated/.test(k)
+        ? cap(String(v))
+        : plainText(v)
+const cap = (s) => s[0].toUpperCase() + s.slice(1)
+// Amounts are kept as { inches: 5, original: '5" wide' }, so the listing's own words are shown.
+const plainText = (v) =>
+  Array.isArray(v)
+    ? uniq(v.map(plainText)).filter(Boolean).join(", ")
+    : v && typeof v === "object"
+      ? (v.original ??
+        Object.entries(v)
+          .map(([k, x]) => `${cap(k.replaceAll("_", " "))}: ${plainText(x)}`)
+          .join("\n"))
+      : String(v ?? "")
 const isLink = (u) => /^https:\/\//.test(u || "")
 const asOf = (c) =>
   c.certification === "B Corp" ? "per June 2025 data" : c.data_as_of ? "data from " + c.data_as_of : ""
@@ -1354,6 +1476,12 @@ const cert = (c) =>
   `<div class="cert"><b>${esc(c.label)}</b>${asOf(c) ? ", " + esc(asOf(c)) : ""}<p>${esc(covers(c))} Certifier: ${esc(c.certifier)}.</p>${isLink(c.evidence_link) ? `<p><a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">See the certifier’s listing</a></p>` : ""}</div>`
 const buy = (s) =>
   `<a class="cta" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${s.seller_type === "amazon" ? "Buy on Amazon" : s.seller_type === "brand" ? "Buy from the brand" : `Buy at ${esc(s.seller)}`}</a>`
+// Left out when another line already says it.
+const repeats = (k, d) =>
+  (k === "clothing_size" || k === "shoe_size" ? plainText(d[k]) === plainText(d.sizes_available) : false) ||
+  (k === "color" && d.colors_available) ||
+  (k === "material" && (d.materials || d.material_percentages)) ||
+  (k === "size" && plainText(d.size) === plainText(d.sizes_available))
 let product = null
 async function showProduct(id) {
   const v = byId.get(id)
@@ -1362,7 +1490,9 @@ async function showProduct(id) {
   if (!r.ok) throw new Error("The preview server answered " + r.status)
   const p = await r.json()
   if (product !== id) return
-  const keys = Object.keys(FIELDS).filter((k) => p.details[k] != null && String(p.details[k]).length),
+  const keys = Object.keys(FIELDS).filter(
+      (k) => p.details[k] != null && !repeats(k, p.details) && plainText(p.details[k]),
+    ),
     certs = [...p.productCertifications, ...p.certifications],
     maybe = p.possibleMatches || []
   $("#product").innerHTML =
@@ -1370,12 +1500,12 @@ async function showProduct(id) {
       .slice(1, 5)
       .map((i) => photo(i, p.name, 250))
       .join("")}</div></div>
- <div><span class="mu">${esc(p.brand)}${p.soldBy ? `, sold by ${esc(p.soldBy)}` : ""}</span><h1 tabindex="-1">${esc(p.name)}</h1><p class="price">${esc(money(v))}</p><p class="sub">${p.date && p.price != null ? `Price checked on ${esc(new Date(p.date).toLocaleDateString("en-US", { dateStyle: "long" }))}.` : ""}${v.r ? ` Rated ${v.r[0]} out of 5 from ${v.r[1].toLocaleString()} customer ratings.` : ""}${p.available === false ? " Out of stock when checked." : ""}</p>
+ <div><span class="mu">${esc(p.brand ? p.brand + (p.soldBy ? `, sold by ${p.soldBy}` : "") : maker(p.soldBy))}</span><h1 tabindex="-1">${esc(p.name)}</h1><p class="price">${esc(money(v))}</p><p class="sub">${p.date && p.price != null ? `Price checked on ${esc(new Date(p.date).toLocaleDateString("en-US", { dateStyle: "long" }))}.` : ""}${v.r ? ` Rated ${v.r[0]} out of 5 from ${v.r[1].toLocaleString()} customer ratings.` : ""}${p.available === false ? " Out of stock when checked." : ""}</p>
  <p class="acts">${(p.shops || []).map(buy).join("")}${heart(v)}</p>${colorDots(v)}
  ${mine(v)}<h2>The company</h2>${company(v)}</div></div></div>
  <div class="in">${timeline(v)}</div>
  <div class="in two"><div><h2>Certificates</h2>${certs.map(cert).join("") || '<p class="sub">We haven’t matched this product or brand to a certification list yet.</p>'}${maybe.length ? `<h2>Possible certifications, not confirmed</h2><p class="sub">These matched on part of a name, so check before you rely on them.</p>${maybe.map((c) => `<p>${esc(c.certification)}, certifier: ${esc(c.certifier)}. ${c.close_name ? `The certifier lists “${esc(c.certified_product)}”, which may not be this exact product.` : "Matched by brand name only, so this could be a different company."}${c.private_only ? " Only you can see this one." : ""}${isLink(c.evidence_link) ? ` <a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>` : ""}</p>`).join("")}` : ""}${vague(v)}</div>
- <div><h2>What the listing says</h2>${keys.length ? `<p class="sub">These statements come from the brand or seller. MOMM has not verified them.</p><dl>${keys.map((k) => `<dt>${FIELDS[k]}</dt><dd>${esc(fieldText(k, p.details[k]))}</dd>`).join("")}</dl>` : '<p class="sub">Details such as ingredients and origin haven’t been collected for this product yet.</p>'}</div></div>`
+ <div><h2>What the listing says</h2>${keys.length ? `<p class="sub">These statements come from the brand or seller. MOMM has not verified them.</p><dl>${keys.map((k) => `<dt>${FIELDS[k]}</dt><dd>${isLink(p.details[k]) ? `<a href="${esc(p.details[k])}" target="_blank" rel="noopener noreferrer">Open it</a>` : esc(fieldText(k, p.details[k]))}</dd>`).join("")}</dl>` : '<p class="sub">Details such as ingredients and origin haven’t been collected for this product yet.</p>'}</div></div>`
   scrollTo({ top: 0, behavior: "instant" })
   $("#product h1").focus({ preventScroll: true })
 }

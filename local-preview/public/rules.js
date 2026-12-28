@@ -99,6 +99,10 @@ const EV = {
   women: { t: "Women-owned or founded", lv: 1, scope: 1, cells: ["co-own"] },
   indigenous: { t: "Indigenous-owned", lv: 1, scope: 1, cells: ["co-own"] },
   family: { t: "Family-owned", lv: 1, scope: 1, cells: ["co-own"] },
+  veteran: { t: "Veteran-owned", lv: 1, scope: 1, cells: ["co-own"] },
+  black: { t: "Black-owned", lv: 1, scope: 1, cells: ["co-own"] },
+  lgbt: { t: "LGBT-owned", lv: 1, scope: 1, cells: ["co-own"] },
+  testsay: { t: "Says it was tested by a lab", lv: 1, x: "We haven’t seen the results", cells: ["mfg-mat"] },
   hand: { t: "Handmade or small batch", lv: 1, cells: [] },
 }
 const CLAIM = {
@@ -625,6 +629,12 @@ const GOALS = [
         },
       },
       {
+        k: "labsay",
+        n: "Says it was tested by a lab",
+        of: ["testsay"],
+        w: { 1: "The brand or seller says a lab or testing program checked it, and we haven’t seen the results." },
+      },
+      {
         k: "safer",
         n: "Safer cleaning chemicals",
         of: ["epa"],
@@ -679,6 +689,9 @@ const GOALS = [
       },
       { k: "indigenous", n: "Indigenous-owned", of: ["indigenous"] },
       { k: "family", n: "Family-owned", of: ["family"] },
+      { k: "veteran", n: "Veteran-owned", of: ["veteran"] },
+      { k: "black", n: "Black-owned", of: ["black"] },
+      { k: "lgbt", n: "LGBT-owned", of: ["lgbt"] },
     ],
   ],
 ]
@@ -710,6 +723,9 @@ const VALUES = [
     [
       { k: "usa", n: "Made in the US", cells: ["mfg-csr"] },
       { k: "women", n: "Women-owned", of: ["women"] },
+      { k: "veteran", n: "Veteran-owned", of: ["veteran"] },
+      { k: "black", n: "Black-owned", of: ["black"] },
+      { k: "lgbt", n: "LGBT-owned", of: ["lgbt"] },
       { k: "indigenous", n: "Indigenous-owned", of: ["indigenous"] },
       { k: "family", n: "Family-owned", of: ["family"] },
       { k: "hand", n: "Handmade or small batch", of: ["hand"], cells: ["mfg-csr"] },
@@ -732,16 +748,19 @@ const VALUE = Object.fromEntries(VALUES.flatMap(([, v]) => v).map((v) => [v.k, v
 for (const v of Object.values(VALUE))
   v.cells ||= [...new Set(v.of.flatMap((g) => GOAL[g].of.flatMap((k) => EV[k]?.cells || CLAIM[k] || [])))]
 const MOST = 5
+// Always listed when any product has them, before the most common other materials.
+const FABRICS = ["cotton", "linen", "bamboo", "hemp", "wool", "silk", "viscose, modal or lyocell", "polyester", "nylon"]
 const NATURAL = ["cotton", "silk", "wool", "linen", "hemp"]
 // Filters a shopper can turn into a standing rule for one category, on the profile page.
 const RULE_GROUPS = ["Ingredients to avoid", "People and animals", "Materials", "Safety checks", "Planet and waste"]
 // Filters that depend on the category. Each one shows only where products in the chosen category have that detail.
 // Without a list of categories it can show in any of them. Which details are read is in facets.mjs.
-const SIZED = ["Clothing", "Period and intimate care", "Baby and kids"]
+const WORN = ["Clothing", "Shoes", "Bags and wallets"]
+const SIZED = ["Clothing", "Pets", "Period and intimate care", "Baby and kids"]
 const FACETS = [
   ["clothing_size", "Size", SIZED],
-  ["shoe_size", "Shoe size", ["Clothing"]],
-  ["shoe_width", "Shoe width", ["Clothing"]],
+  ["shoe_size", "Shoe size", ["Shoes"]],
+  ["shoe_width", "Shoe width", ["Shoes"]],
   ["garment_type", "Kind of clothing", ["Clothing"]],
   ["gender_or_audience", "Made for"],
   ["age_range", "Age", ["Baby and kids", "Clothing"]],
@@ -754,8 +773,8 @@ const FACETS = [
   ["sleeve", "Sleeve", ["Clothing"]],
   ["neckline", "Neckline", ["Clothing"]],
   ["pattern", "Pattern"],
-  ["occasion", "Occasion", ["Clothing"]],
-  ["heel_height", "Heel height", ["Clothing"]],
+  ["occasion", "Occasion", [...WORN, "Jewelry", "Gifts and sets", "Home and garden"]],
+  ["heel_height", "Heel height", ["Shoes"]],
   ["room", "Room", ["Furniture", "Home and garden"]],
   ["bed_size", "Bed size", ["Furniture", "Home and garden", "Baby and kids"]],
   ["seats", "Seats", ["Furniture"]],
@@ -767,6 +786,9 @@ const FACETS = [
   ["capacity", "How much it holds", ["Kitchen and dining"]],
   ["features", "Features", ["Kitchen and dining"]],
   ["power_source", "Power"],
+  ["phone_model", "Phone", ["Phones and tech"]],
+  ["use", "Use it for", ["Laundry and cleaning"]],
+  ["key_nutrients", "What’s in it", ["Vitamins and wellness"]],
   ["skin_type", "Skin type"],
   ["skin_concern", "Skin concern"],
   ["hair_type", "Hair type"],
@@ -789,9 +811,9 @@ const FACETS = [
   ["animal", "Animal", ["Pets"]],
   ["life_stage", "Life stage", ["Pets"]],
   ["pet_size", "Pet size", ["Pets"]],
-  ["metal", "Metal"],
-  ["stone", "Stone"],
-  ["ring_size", "Ring size"],
+  ["metal", "Metal", ["Jewelry"]],
+  ["stone", "Stone", ["Jewelry"]],
+  ["ring_size", "Ring size", ["Jewelry"]],
   ["size_group", "Bottle or pack size"],
   ["pack_count", "How many in a set"],
 ].map(([k, n, cats]) => ({ k, n, cats }))
@@ -814,10 +836,24 @@ const MENU = [
   ["Vitamins and wellness", ["Vitamins and wellness"]],
   ["Food and drink", ["Food and drink"]],
   ["Home", ["Home and garden", "Kitchen and dining", "Laundry and cleaning", "Fragrance and candles", "Furniture"]],
-  ["Clothing", ["Clothing"]],
+  ["Clothing & Accessories", ["Clothing", "Shoes", "Bags and wallets", "Jewelry"]],
   ["Baby and kids", ["Baby and kids"]],
   ["Pets", ["Pets"]],
 ]
 const SHOPS = { brand: "The brand’s own site", amazon: "Amazon", retailer: "Another store" }
-// Sizes run small to large; everything else is listed by how many products have it.
+// Sizes run small to large, ages young to old. Everything else is listed by how many products have it.
+const IN_ORDER = [
+  "clothing_size",
+  "shoe_size",
+  "age_range",
+  "inseam",
+  "waist",
+  "spf",
+  "loads",
+  "serving_count",
+  "capacity",
+  "thread_count",
+  "burn_time",
+  "heel_height",
+]
 const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "One size"]

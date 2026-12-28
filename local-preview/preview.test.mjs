@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
-import { build, category } from "./data.mjs"
+import { build, category, grouped } from "./data.mjs"
 import { createServer } from "./server.mjs"
-import { facets } from "./facets.mjs"
+import { facets, wearSize } from "./facets.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
@@ -149,6 +149,34 @@ test("a product that names an animal ingredient is never counted as vegan", () =
   assert.deepEqual(claims("Beeswax Balm", "vegetarian"), ["vegetarian"])
   for (const name of ["Lip Tint - Honey", "Eyeshadow - Pearl", "Collagen Booster Serum", "Milk Makeup Primer", "Vegan Beeswax Alternative", "Steel Wool Pads", "Detergent, Gentle on Wool"])
     assert.deepEqual(claims(name), ["vegan"], name)
+})
+
+test("uses the collected group for the category, and keeps a finer one that fits", () => {
+  assert.equal(grouped(["shoes"], "Other"), "Shoes")
+  assert.equal(grouped(["beauty"], "Hair"), "Hair")
+  assert.equal(grouped(["beauty"], "Pets"), "Bath and body")
+  assert.equal(grouped(["clothing", "baby_kids"], "Clothing"), "Baby and kids")
+  assert.equal(grouped(undefined, "Pets"), "Pets")
+})
+
+test("brings differently written sizes together, and prefers the ones in stock", () => {
+  assert.deepEqual(["6-12m", "6-12 mo.", "6-12 Months", "XXL", "Medium", "NB", "2T", "14-32"].map(wearSize), ["6-12 months", "6-12 months", "6-12 months", "2XL", "M", "Newborn", "2T", null])
+  const read = (category, details) => facets({ category, name: "Thing", details })
+  assert.deepEqual(read("Clothing", { clothing_size: ["S", "M", "L"], sizes_available: ["M"] }).clothing_size, ["M"])
+  assert.deepEqual(read("Shoes", { shoe_size: ["US 7 | EU 38"] }).shoe_size, ["US 7"])
+  assert.deepEqual(read("Hair", { hair_type: ["curly", "coily"], spf: { spf: 30, original: "SPF 30" } }), { hair_type: ["Curly or coily"], spf: ["SPF 30 to 49"] })
+  assert.deepEqual(read("Kitchen and dining", { dishwasher_safe: "yes", microwave_safe: "no" }).features, ["Dishwasher safe"])
+  assert.equal(read("Clothing", { length: { inches: 40, original: '40" long' } }).length, undefined)
+})
+
+test("a price of 0 and a missing maker are shown as unknown", () => {
+  const { products: [p] } = build({
+    products: [{ product_uid: "example.com:9", brand: "Shop", maker: null, sold_for_other_maker: true, name: "Lid", price: 0, image_urls: [] }],
+    details: [], certifications: [],
+  })
+  assert.equal(p.price, null)
+  assert.equal(p.brand, null)
+  assert.equal(p.soldBy, "Shop")
 })
 
 test("reads category details from collected fields first, then the name", () => {

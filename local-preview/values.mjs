@@ -49,11 +49,19 @@ export function colors(name, stated) {
 
 const FIBERS = [
   ["cotton", /cotton/], ["silk", /\bsilk/], ["wool", /\bwool/], ["linen", /linen|flax/], ["hemp", /hemp/],
-  ["bamboo", /bamboo/], ["lyocell or modal", /lyocell|tencel|modal|viscose/], ["polyester", /polyester/],
+  ["bamboo", /bamboo/], ["viscose, modal or lyocell", /lyocell|tencel|modal|viscose|rayon/], ["polyester", /polyester/],
   ["nylon", /nylon|polyamide/], ["elastane", /elastane|spandex|lycra/], ["silicone", /silicone/],
   ["wood", /\bwood(?!.*pulp)|timber/], ["steel", /stainless/], ["glass", /\bglass/],
   ["plastic", /plastic(?![- ]free)|polypropylene|\btpe\b|\bpet\b/],
 ]
+// A plain material name from the collected list: "organic cotton" and "recycled cotton" are both cotton.
+const plainMaterial = (m) => {
+  const s = m.toLowerCase().replace(/^(organic|recycled|reclaimed|merino|natural) /, "")
+  if (/bamboo/.test(s)) return "bamboo"
+  if (/^(viscose|modal|lyocell)$/.test(s)) return "viscose, modal or lyocell"
+  return s === "stainless steel" || s === "carbon steel" ? "steel" : s
+}
+export const materialNames = (v) => [...new Set(list(v).map(plainMaterial))].sort()
 const stated = (materials, percentages) =>
   `${text(percentages)} ; ${text(materials)}`
     .toLowerCase()
@@ -90,6 +98,10 @@ function evidence(p) {
   if (/\b(wom[ae]n|female)/i.test(owner)) found.add("women")
   if (/indigenous/i.test(owner)) found.add("indigenous")
   if (/family/i.test(owner)) found.add("family")
+  if (/veteran/i.test(owner)) found.add("veteran")
+  if (/\bblack\b/i.test(owner)) found.add("black")
+  if (/lgbt/i.test(owner)) found.add("lgbt")
+  if (d.testing_mark_claimed) found.add("testsay")
   return [...found]
 }
 
@@ -132,24 +144,35 @@ const FROM_KILLED = names(KILLED)
 const ANIMAL_IN_LIST = names(`${KILLED}|${TAKEN}|honey|(?<!lime )pearl`)
 // In a name, honey and pearl are usually a shade, scent or flavor, so they need more to go on.
 const ANIMAL_IN_NAME = names(`${KILLED}|${TAKEN}|(?:manuka|raw) honey|pearl (?:powder|extract)|collagen with (?:black )?pearl`)
-function trueClaims(claims, name, ingredients) {
-  const animal = ANIMAL_IN_LIST.test(ingredients) || ANIMAL_IN_NAME.test(name)
+const ANIMAL_MATERIAL = /^(leather|suede|wool|merino wool|cashmere|alpaca|silk|down|beeswax)$/i
+function trueClaims(claims, name, ingredients, materials) {
+  const animal = materials.some((m) => ANIMAL_MATERIAL.test(m)) || ANIMAL_IN_LIST.test(ingredients) || ANIMAL_IN_NAME.test(name)
   const killed = FROM_KILLED.test(ingredients) || FROM_KILLED.test(name)
   return claims.filter((c) => !(c === "vegan" && animal) && !(c === "vegetarian" && killed))
 }
 
+// The diet field repeats some claims in other words.
+const DIET_CLAIMS = { vegan: "vegan", vegetarian: "vegetarian", "gluten-free": "gluten-free", "non-gmo": "non-GMO" }
+const FAMILY = { gray: "Grey" }
+const COUNTRY = { US: "United States", USA: "United States", England: "United Kingdom" }
+
 export function valuesRecord(p) {
   const d = p.details
   const stated = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
-  const claims = trueClaims([...new Set([...stated, ...nameClaims(p.name)])], p.name || "", text(d.ingredients))
+  const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
+  const claims = trueClaims([...new Set([...stated, ...diet, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
+  const whole = madeOf(d.materials, d.material_percentages)
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
     p: p.price, u: p.price == null ? null : p.currency,
     e: evidence(p), s: claims,
-    k: colors(p.name, d.color), o: madeOf(d.materials, d.material_percentages), r: rating(d.rating),
-    w: d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
+    k: colors(p.name, list(d.colors_available).length ? d.colors_available : d.color),
+    cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
+    // ox: the percentages cover everything it is made of. Otherwise o is only what the listing names.
+    o: whole || materialNames(d.material), ox: whole ? 1 : null, r: rating(d.rating),
+    w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
-    sy: hasSynthetic(d.materials, d.material_percentages) || null,
+    sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), d.material_percentages) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
   // Empty values are left out: most products have few details, and the list is long.
