@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
-import { build } from "./data.mjs"
+import { build, category } from "./data.mjs"
 import { createServer } from "./server.mjs"
 
 const uid = "example.com:1"
@@ -47,4 +47,16 @@ test("serves only this computer, read only", async () => {
   const found = JSON.parse((await ask("/api/products?q=rose+vegan&cert=Certified+B+Corp")).body)
   assert.deepEqual(found.items.map((i) => i.name), ["Rose Soap"])
   server.close()
+})
+
+test("puts products in the narrowest matching category", () => {
+  const cases = {
+    "Dog Shampoo": "Pets", "Baby Lotion": "Baby and kids", "Beard Oil": "Shaving and beard", "Essential Oil": "Fragrance and candles",
+    "Hair Mask": "Hair", "Body Lotion": "Bath and body", "Face Serum": "Face", "Children's Dental Care": "Baby and kids",
+    "Menstrual Cup": "Period and intimate care", "Laundry Detergent Sheets": "Laundry and cleaning", "Floor Cleaner": "Laundry and cleaning",
+    "Bed Sheet Set": "Home and garden", "Water Bottle": "Kitchen and dining", "Lip Balm": "Face", "Mascara": "Makeup",
+  }
+  for (const [type, want] of Object.entries(cases)) assert.equal(category(type, ""), want, type)
+  assert.equal(category("", "Molly's Suds Laundry Powder"), "Laundry and cleaning")
+  assert.equal(category("Zzz", "Zzz"), "Other")
 })

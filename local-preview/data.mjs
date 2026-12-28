@@ -111,21 +111,33 @@ const DETAIL_FIELDS = new Set(
    handmade_or_batch allergens active_ingredients place_of_sourcing barcode`.split(/\s+/),
 )
 
-const CATEGORY_RULES = [
-  ["Gifts and sets", /\bgift|\bkits?\b|\bset$|collector|travel bag|bundle/],
-  ["Mouth care", /tooth|tongue|floss|mouthwash/],
-  ["Home", /laundry|dish|sponge|\btote|nut milk|swaddle|toilet paper|straws?\b|seeds\b|cleaner/],
-  ["Period and intimate care", /tampon|\bpads?\b|menstrual|period|vaginal|\bliners?\b/],
-  ["Vitamins", /vitamin|probiotic|gummies|softgel|supplement/],
-  ["Hair", /shampoo|conditioner|\bcurl|styling|\bhair\b/],
-  ["Face", /\bface\b(?!ts)|facial|toner|moistur|serum|\blip/],
+// Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
+export const CATEGORY_RULES = [
+  ["Pets", /\b(dog|cat|pet|puppy|kitten|animal)s?\b/],
+  ["Baby and kids", /\b(bab(y|ies)|kids?|child(ren)?('s)?|toddler|infant|diapers?|crib|swaddle|pacifier|nursing|teeth(er|ing)|toys?)\b/],
+  ["Period and intimate care", /^(reusable - )?(cup|disc)$|tampon|menstrual|^period|period (cup|under|pant)|feminine|vaginal|panty liner|\bintimate|\bliners\b|menopause supp/],
+  ["Shaving and beard", /beard|mustache|shav(e|ing)|razor|ingrown|grooming/],
+  ["Mouth care", /tooth|teeth|dental|floss|mouthwash|\boral\b|tongue/],
+  ["Sun care", /sunscreen|\bspf\b|self.?tan|after.?sun|sunless/],
+  ["Makeup", /makeup|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
+  ["Vitamins and wellness", /vitamin|supplement|probiotic|omega|magnesium|mineral|enzyme|gummies|softgels?|capsules?|\bcaps\b|tablets|superfood|protein|hydration powder|immune|\bpatch|pain relief|\bcollagen|\bherbal\b|medication/],
+  ["Laundry and cleaning", /laundry|detergent|clean(er|ing) ?(brush|concentrate|spray|tablet)?s?$|(purpose|surface|floor|bathroom|glass|toilet|kitchen|swimwear) clean|dish ?(soap|wash)|dryer ball|fabric soft|\bstain\b|disinfect|air (freshener|purif)|^(?!.*(facial|bath)).*sponge|surfactant/],
+  ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|\bmilk\b(?! bag)|juice|seasoning/],
+  ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
+  ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
+  ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|furniture|repellent|zero waste/],
+  ["Hair", /\bhair|shampoo|conditioner|scalp|pomade|\bcurl|styling|detangl|heat protectant|dry shampoo/],
+  ["Face", /\bfac(e|ial)\b|moistur|serum|toner|cleanser|eye cream|exfoliat|sheet mask|mud mask|night cream|acne|blemish|\blip|skin ?care|scrub mask|retinol/],
+  ["Bath and body", /body|bath|soap|lotion|deodorant|antiperspirant|\bhand\b|foot|shower|massage|carrier oil|balm|salve|butter|scrub|wipes?|cotton swab|sanitizer|eczema|scar|cream|\boil\b|after shave/],
+  ["Gifts and sets", /\bgift|\bkits?\b|\bsets?\b|collection|bundle/],
+  ["Clothing", /shirt|socks?\b|underwear|\bbrief|dress|pants|leggings|jacket|apparel|clothing|vest\b/],
 ]
+const matchCategory = (text) => CATEGORY_RULES.find(([, re]) => re.test(text.toLowerCase()))?.[0]
 
-function category(p, isSustaimarket) {
-  if (isSustaimarket) return p.product_type?.trim() || "Uncategorized"
-  const text = `${p.name} ${p.product_type || ""}`.toLowerCase()
-  return CATEGORY_RULES.find(([, re]) => re.test(text))?.[0] || "Bath, body and other"
-}
+// The shop's own product type is the better clue; the name is used when the type says nothing.
+export const category = (type, name) =>
+  (/tampon|menstrual|vaginal/i.test(name || "") && "Period and intimate care") ||
+  matchCategory(type || "") || matchCategory(name || "") || "Other"
 
 const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }
 function brandName(name) {
@@ -162,7 +174,7 @@ export function build(raw) {
       name: p.name || "Untitled product",
       brand: brandName(p.brand),
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
-      category: category(p, sustaimarket),
+      category: category(p.product_type, p.name),
       price: p.price == null || p.price === "" ? null : Number(p.price),
       currency: p.currency || null,
       available: p.available,
@@ -172,7 +184,7 @@ export function build(raw) {
       details: details.get(p.product_uid) || {},
       certifications: sustaimarket ? [] : certs.get(site) || certs.get(p.source) || [],
     }
-    out.search = [out.name, out.brand, out.category, out.details.made_in, out.details.claims, out.details.ingredients]
+    out.search = [out.name, out.brand, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
       .flat(2)
       .join(" ")
       .toLowerCase()
