@@ -1,10 +1,7 @@
 import "server-only"
 import { createClient } from "@/lib/supabase/server"
 
-/**
- * True for the people listed in ADMIN_USER_IDS (comma-separated Supabase user ids).
- * Don't use profiles.role here: signed-in users can currently change their own role.
- */
+/** True for the people listed in ADMIN_USER_IDS (comma-separated Supabase user ids). */
 export async function isStoreAdmin(): Promise<boolean> {
   const admins = (process.env.ADMIN_USER_IDS ?? "")
     .split(",")
