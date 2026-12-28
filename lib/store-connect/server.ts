@@ -27,3 +27,21 @@ export async function currentVendor(): Promise<{ id: string; business_name: stri
 
 /** What a vendor may see about a connection. Never add credentials or state_hash. */
 export const CONNECTION_FIELDS = "id, kind, address, status, product_count, last_synced_at, last_error"
+
+export async function countVendorProducts(vendorId: string) {
+  const db = adminDb()
+  const count = async (status: string) => {
+    const { count, error } = await db
+      .from("store_products")
+      .select("id, store_connections!inner(vendor_id)", { count: "exact", head: true })
+      .eq("store_connections.vendor_id", vendorId)
+      .eq("review_status", status)
+      .is("removed_at", null)
+    if (error) throw error
+    return count ?? 0
+  }
+  const [awaiting_review, approved, rejected] = await Promise.all(
+    ["awaiting_review", "approved", "rejected"].map(count),
+  )
+  return { awaiting_review, approved, rejected }
+}

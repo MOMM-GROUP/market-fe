@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
-import { Building2, Mail, Phone, MapPin, Calendar, Save, Globe, AlertCircle, User } from "lucide-react"
+import { Building2, Mail, Phone, MapPin, Calendar, Save, Globe, User } from "lucide-react"
 import { useRouter } from "next/navigation"
 
 interface UserProfile {
@@ -182,12 +182,6 @@ export default function VendorProfilePage() {
             <h1 className="text-3xl font-bold">Vendor Profile</h1>
             <p className="text-muted-foreground">Manage your personal and business information</p>
           </div>
-          {vendorProfile && !vendorProfile.is_verified && (
-            <Badge variant="outline" className="text-amber-600 border-amber-600">
-              <AlertCircle className="h-3 w-3 mr-1" />
-              Pending Verification
-            </Badge>
-          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -457,11 +451,11 @@ export default function VendorProfilePage() {
                 ) : (
                   <div className="text-center py-8">
                     <Building2 className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-                    <h3 className="text-lg font-medium mb-2">Complete Your Vendor Setup</h3>
+                    <h3 className="text-lg font-medium mb-2">No business details yet</h3>
                     <p className="text-muted-foreground mb-4">
-                      You need to complete your vendor registration to access business profile settings.
+                      We couldn't find your business details. Contact us and we'll sort it out.
                     </p>
-                    <Button onClick={() => router.push("/vendor/setup")}>Complete Setup</Button>
+                    <Button onClick={() => router.push("/contact")}>Contact us</Button>
                   </div>
                 )}
               </CardContent>

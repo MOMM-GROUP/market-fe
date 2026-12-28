@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Search, ShoppingCart, Heart, LogOut, Settings, User, X, Store, BarChart3 } from "lucide-react"
+import { Search, ShoppingCart, Heart, LogOut, Settings, User, X, BarChart3 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
@@ -164,12 +164,6 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
                         <Link href="/vendor">
                           <BarChart3 className="mr-2 h-4 w-4" />
                           View Dashboard
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/vendors/${user.id}`}>
-                          <Store className="mr-2 h-4 w-4" />
-                          View Storefront
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
