@@ -154,7 +154,7 @@ const byName = (name) => find(CATEGORY_RULES, name.replace(/\b(multi-?)?(vitamin
 export function category(rawType, rawName) {
   const type = (rawType || "").trim().toLowerCase()
   const name = (rawName || "").toLowerCase()
-  if (/tampon|menstrual|vaginal|leakproof/.test(name)) return "Period and intimate care"
+  if (/tampon|menstrual|vaginal|leakproof.*(brief|underwear|hipster|bikini|boyshort|thong|high.?waist)/.test(name)) return "Period and intimate care"
   const byType = find(TYPE_FIXES, type) || find(CATEGORY_RULES, type)
   return (VAGUE_TYPE.test(type) ? byName(name) || byType : byType || byName(name)) || "Other"
 }

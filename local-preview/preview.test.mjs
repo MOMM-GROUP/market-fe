@@ -61,6 +61,8 @@ test("puts products in the narrowest matching category", () => {
   assert.equal(category("TikTok Bundle", "Spray Sunscreen SPF 30"), "Sun care")
   assert.equal(category("Sale", "Energy Burst Multi-Mineral Body Milk 200ml"), "Bath and body")
   assert.equal(category("Apparel", "Leakproof Seamless Brief"), "Period and intimate care")
+  assert.equal(category("Water Bottle", "Leakproof Steel Bottle"), "Kitchen and dining")
+  assert.equal(category("Pet Waste Bag", "Leakproof Dog Waste Bags"), "Pets")
   assert.equal(category("Lip Stain", ""), "Makeup")
   assert.equal(category("Swedish Dish Cloth", ""), "Laundry and cleaning")
   assert.equal(category("Zzz", "Zzz"), "Other")
