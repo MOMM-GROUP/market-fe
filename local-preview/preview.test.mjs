@@ -4,7 +4,7 @@ import http from "node:http"
 import { build, category } from "./data.mjs"
 import { createServer } from "./server.mjs"
 import { facets } from "./facets.mjs"
-import { colors, hasSynthetic, madeOf, valuesRecord } from "./values.mjs"
+import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
 const store = build({
@@ -126,6 +126,16 @@ test("reads colors and single materials", () => {
   assert.equal(hasSynthetic("Nylon-free cotton"), false)
   assert.equal(madeOf("Cotton with a polyester lining", ["100% cotton"]), null)
   assert.equal(madeOf("Cotton", null), null)
+})
+
+test("reads claims in the name only when they cover the whole product", () => {
+  assert.deepEqual(nameClaims("Shampoo - Paraben, Sulfate & Silicone Free, Vegan"), ["paraben-free", "sulfate-free", "silicone-free", "vegan"])
+  assert.deepEqual(nameClaims("Iron in Vegetarian Capsules, Non-GMO"), ["non-GMO"])
+  assert.deepEqual(nameClaims("Vegan Leather Bag"), [])
+  assert.deepEqual(nameClaims("Not Vegan, Synthetic Fragrance Free"), [])
+  assert.deepEqual(nameClaims("Fragrance Mist, Cruelty-Free"), ["cruelty-free"])
+  const p = { ...get(uid), name: "Vegan Balm", details: { ingredients: "Olive Oil, Beeswax" } }
+  assert.equal(valuesRecord(p).s, undefined)
 })
 
 test("reads category details from collected fields first, then the name", () => {

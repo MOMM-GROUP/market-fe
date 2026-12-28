@@ -127,7 +127,7 @@ function evidence(p) {
         t: Object.values(GOAL).find((g) => g.of.includes(c))?.n || c,
         lv: 1,
         cells: CLAIM[c],
-        x: `The brand says “${c}”`,
+        x: `The brand or seller says “${c}”`,
       })
   return o
 }
@@ -1175,7 +1175,7 @@ function showTip(b) {
     CERT_WHY[cert] ||
     (g
       ? g.w?.[l] ||
-        `The brand says “${g.of.map((k) => (EV[k] ? EV[k].t.toLowerCase() : k)).join("” or “")}”, and we haven’t seen outside proof.`
+        `The brand or seller says “${g.of.map((k) => (EV[k] ? EV[k].t.toLowerCase() : k)).join("” or “")}”, and we haven’t seen outside proof.`
       : LEVEL[l][1] + ".")
   tip.innerHTML = `<b>${LEVEL[l][0]}</b><p>${esc(text)}</p><a href="#labels" data-lab="${row || "lab-lv" + l}">Learn more<span class="vh"> about which labels are actually audited</span></a>`
   b.after(tip)

@@ -105,9 +105,31 @@ function launched(v) {
   return year ? Number(year) + (Number(month || 1) - 1) / 12 : null
 }
 
+// Claims written in the product's own name, such as "Vegan, Paraben & Sulfate Free".
+const FREE = {
+  paraben: "paraben-free", sulfate: "sulfate-free", phthalate: "phthalate-free", silicone: "silicone-free", gluten: "gluten-free",
+  bpa: "BPA-free", pfas: "PFAS-free", "palm oil": "palm-oil-free", plastic: "plastic-free", fragrance: "fragrance-free", cruelty: "cruelty-free",
+}
+// In a list, "free" can come after several other words, but only other things to leave out.
+const LISTED = `(?:${Object.keys(FREE).join("|").replaceAll(" ", "[- ]")}|soy|dairy|sugar|alcohol|dye|oil|talc|aluminum|gmo|nut|latex|toxin|chemical)s?`
+const IN_NAME = [
+  ...Object.entries(FREE).map(([word, claim]) => {
+    const w = `(?<!(?:synthetic|artificial)[- ])\\b${word.replace(" ", "[- ]")}s?`
+    return [claim, new RegExp(`${w}(?:(?:[\\s,&/+-]|\\band\\b|\\bor\\b)+${LISTED})*[- ]free\\b|\\b(?:no|without) ${word}s?\\b`, "i")]
+  }),
+  ["unscented", /\bunscented\b/i],
+  ["non-GMO", /\bnon[- ]?gmo\b/i],
+  // "Vegan leather" or "vegetarian capsules" describe one part, not the whole product.
+  ...["vegan", "vegetarian"].map((w) => [w, new RegExp(`(?<!\\b(?:non|not)[- ])\\b${w}\\b(?! (?:v?caps|capsule|softgel|leather|collagen|keratin|silk|suede|down)s?)`, "i")]),
+]
+export const nameClaims = (name) => IN_NAME.filter(([, re]) => re.test(name || "")).map(([claim]) => claim)
+// A listing that names one of these in its ingredients isn't counted as vegan, whatever else it says.
+const FROM_ANIMALS = /\b(beeswax|cera alba|honey|lanolin|carmine|cochineal|gelatin|tallow)\b(?! (?:free|alternative|substitute))/i
+
 export function valuesRecord(p) {
   const d = p.details
-  const claims = [...new Set((d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c)))]
+  const claims = [...new Set([...(d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c)), ...nameClaims(p.name)])]
+    .filter((c) => c !== "vegan" || !FROM_ANIMALS.test(text(d.ingredients)))
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
     p: p.price, u: p.price == null ? null : p.currency,

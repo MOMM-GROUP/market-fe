@@ -91,11 +91,11 @@ const EV = {
     t: "Says FSC certified",
     lv: 1,
     cells: ["pkg-mat"],
-    x: "The brand says so. We have not checked the certificate",
+    x: "The brand or seller says so. We have not checked the certificate",
   },
-  recyclable: { t: "Recyclable packaging", lv: 1, cells: ["end-waste"], x: "The brand says so" },
-  refill: { t: "Refillable", lv: 1, x: "The brand says so", cells: ["pkg-waste"] },
-  pkrec: { t: "Recycled packaging", lv: 1, x: "The brand says so", cells: ["pkg-waste"] },
+  recyclable: { t: "Recyclable packaging", lv: 1, cells: ["end-waste"], x: "The brand or seller says so" },
+  refill: { t: "Refillable", lv: 1, x: "The brand or seller says so", cells: ["pkg-waste"] },
+  pkrec: { t: "Recycled packaging", lv: 1, x: "The brand or seller says so", cells: ["pkg-waste"] },
   women: { t: "Women-owned or founded", lv: 1, scope: 1, cells: ["co-own"] },
   indigenous: { t: "Indigenous-owned", lv: 1, scope: 1, cells: ["co-own"] },
   family: { t: "Family-owned", lv: 1, scope: 1, cells: ["co-own"] },
@@ -104,6 +104,7 @@ const EV = {
 const CLAIM = {
   organic: ["src-mat"],
   vegan: ["src-mat"],
+  vegetarian: ["src-mat"],
   "cruelty-free": ["src-mat"],
   "paraben-free": ["src-mat"],
   "no synthetic fragrance": ["src-mat"],
@@ -546,14 +547,14 @@ const GOALS = [
         k: "organic",
         n: "Organically grown ingredients",
         of: ["organic"],
-        w: { 1: "The brand says “organic”, and we haven’t matched this product to an organic certificate." },
+        w: { 1: "The brand or seller says “organic”, and we haven’t matched this product to an organic certificate." },
       },
       {
         k: "recycled",
         n: "Made from recycled material",
         of: ["recycled content", "pkrec"],
         w: {
-          1: "The brand says the product or its packaging is made from recycled material, and we haven’t seen outside proof.",
+          1: "The brand or seller says the product or its packaging is made from recycled material, and we haven’t seen outside proof.",
         },
       },
     ],
@@ -562,7 +563,6 @@ const GOALS = [
     // a = the name in the checklist.
     "Ingredients to avoid",
     [
-      { k: "vegan", n: "No animal ingredients", a: "Animal ingredients", of: ["vegan"] },
       { k: "nofrag", n: "No added fragrance", a: "Added fragrance", of: ["fragrance-free", "unscented"] },
       { k: "nosynth", n: "No synthetic fragrance", a: "Synthetic fragrance", of: ["no synthetic fragrance"] },
       { k: "pfas", n: "No “forever chemicals” (PFAS)", a: "“Forever chemicals” (PFAS)", of: ["PFAS-free"] },
@@ -579,31 +579,37 @@ const GOALS = [
   [
     "People and animals",
     [
+      { k: "vegan", n: "Vegan", of: ["vegan"] },
+      { k: "vegetarian", n: "Vegetarian", of: ["vegetarian", "vegan"] },
       {
         k: "labor",
         n: "Ethical labor",
         of: ["fair trade"],
         w: {
-          1: "The brand says “fair trade”, which should mean fair pay and safe work, but we haven’t seen a certificate.",
+          1: "The brand or seller says “fair trade”, which should mean fair pay and safe work, but we haven’t seen a certificate.",
         },
       },
       {
         k: "sourcing",
         n: "Ethical sourcing",
         of: ["fair trade", "palm-oil-free", "fscsay"],
-        w: { 1: "The brand says “fair trade”, “palm-oil-free” or “FSC certified”, and we haven’t checked it." },
+        w: {
+          1: "The brand or seller says “fair trade”, “palm-oil-free” or “FSC certified”, and we haven’t checked it.",
+        },
       },
       {
         k: "animals",
         n: "Not tested on animals",
         of: ["peta", "cruelty-free"],
-        w: { 1: "The brand says “cruelty-free” or signed PETA’s statement, and we found no outside audit." },
+        w: { 1: "The brand or seller says “cruelty-free” or signed PETA’s statement, and we found no outside audit." },
       },
       {
         k: "hand",
         n: "Handmade or small batch",
         of: ["hand"],
-        w: { 1: "The brand says it is handmade or made in small batches, and we haven’t seen outside proof." },
+        w: {
+          1: "The brand or seller says it is handmade or made in small batches, and we haven’t seen outside proof.",
+        },
       },
     ],
   ],
@@ -669,7 +675,7 @@ const GOALS = [
         k: "women",
         n: "Women-owned",
         of: ["women"],
-        w: { 1: "The brand says it is women-owned or founded by women, and we haven’t seen outside proof." },
+        w: { 1: "The brand or seller says it is women-owned or founded by women, and we haven’t seen outside proof." },
       },
       { k: "indigenous", n: "Indigenous-owned", of: ["indigenous"] },
       { k: "family", n: "Family-owned", of: ["family"] },
@@ -695,7 +701,8 @@ const VALUES = [
     [
       { k: "labor", n: "Fair pay for workers", of: ["labor"] },
       { k: "animals", n: "Not tested on animals", of: ["animals"] },
-      { k: "vegan", n: "No animal ingredients", of: ["vegan"] },
+      { k: "vegan", n: "Vegan", of: ["vegan"] },
+      { k: "vegetarian", n: "Vegetarian", of: ["vegetarian"] },
     ],
   ],
   [
