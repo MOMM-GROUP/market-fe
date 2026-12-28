@@ -22,6 +22,10 @@ const store = build({
     { site: "example.com", certification: "B Corp", certifier: "B Lab", scope: "company" },
     { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only" },
   ],
+  nameMatches: [
+    { site: "sustaimarket.com", brand: "Other", certification: "B Corp", certifier: "B Lab", scope: "company" },
+    { site: "sustaimarket.com", brand: "Other", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only" },
+  ],
 })
 
 test("joins details and brand certifications, and drops unlisted fields", () => {
@@ -72,4 +76,10 @@ test("puts products in the narrowest matching category", () => {
 test("never shows a shop's certification on another maker's product", () => {
   const p = store.byId.get("example.com:3")
   assert.deepEqual([p.brand, p.soldBy, p.certifications], ["Maker Co", "Example", []])
+})
+
+test("keeps name-only matches apart from certifications", () => {
+  const p = store.byId.get("sustaimarket.com:2")
+  assert.deepEqual(p.certifications, [])
+  assert.deepEqual(p.possibleMatches.map((c) => c.certification), ["B Corp"])
 })

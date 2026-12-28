@@ -55,8 +55,20 @@ async function fromSupabase(connectionString) {
            from catalog.preview_brand_certifications`,
       )
     ).rows
+    // Matches made by brand name alone. The view may not exist yet.
+    const { rows: [view] } = await db.query(
+      `select coalesce(has_table_privilege(to_regclass('catalog.preview_name_matches'), 'select'), false) as ok`,
+    )
+    const nameMatches = view.ok
+      ? (
+          await db.query(
+            `select site, brand, certification, certifier, data_as_of, evidence_link, scope, private_only
+               from catalog.preview_name_matches`,
+          )
+        ).rows
+      : []
     await db.query("rollback")
-    return { origin: "Supabase", products, details, certifications }
+    return { origin: "Supabase", products, details, certifications, nameMatches }
   } finally {
     await db.end()
   }
@@ -185,6 +197,13 @@ export function build(raw) {
     if (!certs.has(c.site)) certs.set(c.site, [])
     certs.get(c.site).push(c)
   }
+  const possible = new Map()
+  for (const c of raw.nameMatches || []) {
+    if (/^named product/i.test(c.scope || "")) continue
+    const key = `${c.site}|${c.brand}`
+    if (!possible.has(key)) possible.set(key, new Map())
+    possible.get(key).set(c.certification, c) // one entry per certification
+  }
   const products = raw.products.map((p) => {
     // Some certified companies are shops that also sell other makers' goods.
     // The shop's certification says nothing about those goods, so it isn't shown on them.
@@ -207,6 +226,10 @@ export function build(raw) {
       details: details.get(p.product_uid) || {},
       certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
     }
+    // Kept apart from certifications, so they never reach the badges or the certification filter.
+    out.possibleMatches = resold
+      ? []
+      : [...(possible.get(`${site}|${p.brand}`) || possible.get(`${p.source}|${p.brand}`) || new Map()).values()]
     out.search = [out.name, out.brand, out.soldBy, out.category, p.product_type, out.details.made_in, out.details.claims, out.details.ingredients]
       .flat(2)
       .join(" ")
