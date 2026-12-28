@@ -19,6 +19,8 @@ Open http://localhost:4321. Press Control+C in the same Terminal window to stop.
 1. **Supabase**, when `~/.momm-preview/preview.env` contains `MOMM_PREVIEW_DATABASE_URL`. It must use the read-only `preview_reader` login; any other login is refused.
 2. **Export files** in `~/src/moralAuthority/catalog-collector/output/for_supabase`, when there is no login or `MOMM_PREVIEW_SOURCE=files` is set. Certifications are not in these files, so none are shown.
 
+`MOMM_EXTRA_BATCHES=12,13` adds batches from the export files that aren't in Supabase yet.
+
 Sustaimarket photos come from the saved photo folder when available. Other photos load from the web addresses in the catalog.
 
 The connection to Supabase is encrypted. To also check the server's certificate, download it from the Supabase dashboard and set `MOMM_PREVIEW_CA_FILE` to its path.
