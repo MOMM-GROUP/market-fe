@@ -7,7 +7,7 @@ type Props = { params: Promise<{ id: string }> }
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params
   const product = await catalogProduct(id)
-  if (!product) return { title: "No longer listed - MOMM", robots: { index: false } }
+  if (!product) notFound()
   const { name, brand, images } = product
   const description = `See what ${name}${brand ? ` by ${brand}` : ""} is made of, where it comes from and what is behind each claim.`
   return {

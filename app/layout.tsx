@@ -2,7 +2,6 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Inter, JetBrains_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
-import { Suspense } from "react"
 
 // --- IMPORTS ---
 import { Navbar } from "@/components/navbar"
@@ -24,6 +23,7 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.SITE_URL || "https://www.momm.group"),
   title: "MOMM - Shop your values",
   description:
     "Find products by materials, ingredients, how workers are treated and who owns the company, and see what is behind each claim.",
@@ -77,12 +77,10 @@ export default async function RootLayout({
         )} */}
         <Providers serverSession={user}>
           <div className="min-h-screen flex flex-col">
-            <Suspense fallback={<div>Loading...</div>}>
-              <Navbar />
-              <CategoryNav user={user ? user.profile : null} />
-              <main className="flex-1">{children}</main>
-              <Footer />
-            </Suspense>
+            <Navbar />
+            <CategoryNav user={user ? user.profile : null} />
+            <main className="flex-1">{children}</main>
+            <Footer />
           </div>
         </Providers>
         <Analytics />
