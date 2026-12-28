@@ -1,0 +1,50 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import http from "node:http"
+import { build } from "./data.mjs"
+import { createServer } from "./server.mjs"
+
+const uid = "example.com:1"
+const store = build({
+  origin: "test",
+  products: [
+    { product_uid: uid, source: "example.com", brand: "Example, LLC", name: "Rose Soap", price: "5.50", currency: "USD", source_url: "https://example.com/a", image_urls: [{ url: "https://example.com/a.jpg" }] },
+    { product_uid: "sustaimarket.com:2", source: "sustaimarket", brand: "Other", name: "Mug", product_type: "Kitchen", price: "9", image_urls: [] },
+  ],
+  details: [
+    { product_uid: uid, field: "claims", value: "vegan" },
+    { product_uid: uid, field: "claims", value: "organic" },
+    { product_uid: uid, field: "made_in", value: "Canada" },
+    { product_uid: uid, field: "description", value: "<b>raw</b>" },
+  ],
+  certifications: [
+    { site: "example.com", certification: "B Corp", certifier: "B Lab", scope: "company" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only" },
+  ],
+})
+
+test("joins details and brand certifications, and drops unlisted fields", () => {
+  const p = store.byId.get(uid)
+  assert.deepEqual(p.details, { claims: ["vegan", "organic"], made_in: "Canada" })
+  assert.deepEqual(p.certifications.map((c) => c.certification), ["B Corp"])
+  assert.equal(p.brand, "Example")
+})
+
+test("serves only this computer, read only", async () => {
+  const server = createServer(store, 0)
+  await new Promise((r) => server.listen(0, "127.0.0.1", r))
+  const { port } = server.address()
+  const ask = (path, host = "localhost:0", method = "GET") =>
+    new Promise((ok) =>
+      http.request({ port, host: "127.0.0.1", path, method, headers: { host } }, (res) => {
+        let body = ""
+        res.on("data", (d) => (body += d)).on("end", () => ok({ status: res.statusCode, body }))
+      }).end(),
+    )
+  assert.equal((await ask("/api/meta", "evil.example")).status, 403)
+  assert.equal((await ask("/api/meta", "localhost:0", "POST")).status, 405)
+  assert.equal((await ask("/photo/..%2F..%2Fsecret")).status, 404)
+  const found = JSON.parse((await ask("/api/products?q=rose+vegan&cert=Certified+B+Corp")).body)
+  assert.deepEqual(found.items.map((i) => i.name), ["Rose Soap"])
+  server.close()
+})
