@@ -63,6 +63,7 @@ const BESIDE_PERCENT = [
 const plainMaterial = (m) => {
   const s = m.toLowerCase().replace(/^(organic|recycled|reclaimed|merino|natural) /, "")
   if (/bamboo/.test(s)) return "bamboo"
+  if (/^(suede|nubuck|cowhide|deerskin|horsehide|sheepskin|shearling|(full|top)[- ]grain leather)$/.test(s)) return "leather"
   if (/^(viscose|modal|lyocell)$/.test(s)) return "viscose, modal or lyocell"
   return s === "stainless steel" || s === "carbon steel" ? "steel" : s
 }
@@ -192,13 +193,18 @@ function kind({ category, type }) {
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()
 }
 
+// Boots are often listed with no material but "Horween Chromexcel" or "Deerskin" in the name.
+const LEATHER = /(?<!(?:vegan|faux|no|not|like) )\b(?:leather|suede|nubuck|cowhide|deerskin|horsehide|chromexcel|cxl)\b(?! (?:clean|care|conditioner|polish|balm|cream|alternative))/i
+const leatherIn = (p) =>
+  /^(Shoes|Bags and wallets|Clothing)$/.test(p.category) && LEATHER.test(p.name) && !/vegan|faux|\b(?:wax|waterproofer|cleaner|polish)\b/i.test(`${p.name} ${p.type}`) && !(p.details.claims || []).includes("vegan") ? ["leather"] : []
+
 export function valuesRecord(p) {
   const d = p.details
   const claimed = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
   const claims = trueClaims([...new Set([...claimed, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
-  const named = materialNames(d.material)
+  const named = [...new Set([...materialNames(d.material), ...leatherIn(p)])].sort()
   // Lining, trim and the like count too. Sewing thread doesn't.
   const others = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread").flatMap((x) => list(x.percentages))
   const partly = list(d.material_percentages).length > 0
