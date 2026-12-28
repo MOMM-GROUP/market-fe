@@ -81,7 +81,7 @@ async function fromSupabase(connectionString) {
   }
 }
 
-function fromFiles() {
+function exportFiles() {
   const names = fs.existsSync(EXPORT_DIR) ? fs.readdirSync(EXPORT_DIR).sort() : []
   const newest = (re) => names.filter((n) => re.test(n)).at(-1)
   const read = (name) =>
@@ -99,13 +99,37 @@ function fromFiles() {
     for (const n of names) if (re.test(n) && !/_(uncertain|professional)_/.test(n)) kinds.set(n.replace(/_\d{4}-.*/, ""), n)
     return [...kinds.values()]
   }
+  return { newest, read, latest }
+}
+const fromExport = (r) => ({ ...r, name: r.product, product_type: r.type })
+
+// Adds batches that are saved on this computer but not in the database yet. Products already in the database are left as they are.
+export function addBatches(raw, batches) {
+  const { read, latest } = exportFiles()
+  const known = new Set(raw.products.map((p) => p.product_uid))
+  const added = new Map()
+  const details = []
+  for (const batch of batches) {
+    // A batch can come in parts, such as batch13a and batch13b.
+    const files = (kind) => latest(new RegExp(`^batch${batch}[a-z]?_${kind}_\\d{4}-.*\\.jsonl\\.gz$`))
+    const products = files("products(_own|_resold)?_slim").flatMap(read)
+    if (!products.length) throw new Error(`No product files for batch ${batch} in ${EXPORT_DIR}.`)
+    for (const r of products) if (!known.has(r.product_uid)) added.set(r.product_uid, fromExport(r))
+    for (const file of files("details(_own|_resold)?"))
+      for (const d of read(file)) if (added.has(d.product_uid) && DETAIL_FIELDS.has(d.field)) details.push(d)
+  }
+  return { ...raw, products: [...raw.products, ...added.values()], details: [...raw.details, ...details] }
+}
+
+function fromFiles() {
+  const { newest, read, latest } = exportFiles()
   const csv = (re) => (newest(re) ? fs.readFileSync(path.join(EXPORT_DIR, newest(re)), "utf8") : "")
   const hidden = new Set(csv(/^batch1_details_suggest_hide_.*\.csv$/).match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
   const removed = new Set(csv(/^batch1_claims_removed_.*\.csv$/).split("\n").map((l) => l.split(",").slice(0, 3).join()))
   const brandSites = latest(/^batch\d+_products(_own|_resold)?_slim_.*\.jsonl\.gz$/)
     .flatMap(read)
     .filter((r) => !hidden.has(r.product_uid))
-    .map((r) => ({ ...r, name: r.product, product_type: r.type }))
+    .map(fromExport)
   const sustaimarket = read(newest(/^sustaimarket_products_slim_.*\.jsonl\.gz$/)).map((r) => ({
     ...r,
     name: r.title,
@@ -130,7 +154,11 @@ function fromFiles() {
 
 export async function loadRaw() {
   const url = databaseUrl()
-  if (url && process.env.MOMM_PREVIEW_SOURCE !== "files") return fromSupabase(url)
+  if (url && process.env.MOMM_PREVIEW_SOURCE !== "files") {
+    const raw = await fromSupabase(url)
+    const batches = (process.env.MOMM_EXTRA_BATCHES || "").match(/\d+/g)
+    return batches ? addBatches(raw, batches) : raw
+  }
   const raw = fromFiles()
   if (!raw.products.length) throw new Error(`No Supabase login in ${ENV_FILE} and no export files in ${EXPORT_DIR}.`)
   return raw
@@ -142,6 +170,7 @@ const DETAIL_FIELDS = new Set([
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
+   coating free_of induction oven_max_temperature warranty
    testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
 ])
 
