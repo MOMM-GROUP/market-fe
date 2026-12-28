@@ -231,6 +231,8 @@ function test(p, skip) {
   if (S.out.length && skip !== "out") {
     if (!p.o) return skip === "material" ? 1 : 0
     if (p.o.some((m) => S.out.includes(m))) return 0
+    // Knowing only a shoe's sole or lining doesn't rule out leather.
+    if (p.nu && S.out.includes("leather")) return skip === "material" ? 1 : 0
   }
   if (S.on && asks()) {
     const n = S.vals.filter((k) => has(p, k)).length + hit(p).size
@@ -974,7 +976,7 @@ function drawList() {
       const n = count((p) => test(p, t === "ingredient list" ? k : t)) - list.length
       if (n > 0)
         u.push(
-          `${n.toLocaleString()} more fit your other filters but don’t list ${t === "ingredient list" ? "an " + t : "a " + t} we can read.`,
+          `${n.toLocaleString()} more fit your other filters but don’t ${k === "out" ? "say enough about their materials" : `list ${t === "ingredient list" ? "an " + t : "a " + t} we can read`}.`,
         )
     }
   if (Object.keys(S.facets).length + Object.keys(S.dims).length) {

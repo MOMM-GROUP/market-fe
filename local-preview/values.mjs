@@ -1,5 +1,5 @@
 // Turns a catalog product into the short record the values map, quiz and filters use.
-import { facets } from "./facets.mjs"
+import { facets, isShoe } from "./facets.mjs"
 
 // Which evidence counts for what is in public/rules.js. This file only decides which evidence a product has.
 
@@ -218,6 +218,17 @@ const LEATHER = /(?<!(?:vegan|faux|no|not|like) )\b(?:leather|suede|nubuck|cowhi
 const leatherIn = (p) =>
   /^(Shoes|Bags and wallets|Clothing)$/.test(p.category) && LEATHER.test(p.name) && !/vegan|faux|\b(?:wax|waterproofer|cleaner|polish)\b/i.test(`${p.name} ${p.type}`) && !(p.details.claims || []).includes("vegan") ? ["leather"] : []
 
+// Knowing a shoe's sole, lining or laces doesn't rule out a leather upper. It takes the upper itself, the word vegan,
+// one plain statement such as "Wool", or a name that says it, such as "Merino Moccasin".
+const UPPER_IN_NAME = /\b(?:wool|merino|hemp|canvas|knit|felt|cotton(?![ -]candy))\b/i
+function upperUnknown({ name, details: d }) {
+  if ((d.claims || []).includes("vegan") || /\bvegan\b/i.test(name) || UPPER_IN_NAME.test(name)) return false
+  const parts = [d.shoe_materials ?? []].flat()
+  if (parts.some((x) => x.part === "upper" && list(x.materials).length)) return false
+  const said = text(d.materials).trim()
+  return !/\bupper/i.test(said) && (parts.length > 0 || !/^(?:[\w%-]+ ?){1,4}$/.test(said))
+}
+
 export function valuesRecord(p) {
   const d = p.details
   const claimed = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
@@ -257,6 +268,7 @@ export function valuesRecord(p) {
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: kind(p), f: facets(p), y: launched(d.brand_launched),
     sy: hasSynthetic([d.materials, d.material].flat().filter((m) => m && !onlyLaces.includes(materialNames(m)[0])), [...list(d.material_percentages), ...otherText]) || null,
+    nu: p.category === "Shoes" && o.length && !o.includes("leather") && isShoe(p) && upperUnknown(p) ? 1 : null, // its upper isn't stated
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
   if (p.main) record.m = p.main // the listed product this one belongs to
