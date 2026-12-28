@@ -122,7 +122,7 @@ export const CATEGORY_RULES = [
   ["Makeup", /makeup|mascara|foundation|concealer|\bblush|lipstick|lip (gloss|liner|oil|&)|eye ?shadow|eyeliner|eyebrow|brow gel|lash|bronzer|highlighter|primer|face powder|nail|tinted/],
   ["Vitamins and wellness", /vitamin|supplement|probiotic|omega|magnesium|mineral|enzyme|gummies|softgels?|capsules?|\bcaps\b|tablets|superfood|protein|hydration powder|immune|\bpatch|pain relief|\bcollagen|\bherbal\b|medication/],
   ["Laundry and cleaning", /laundry|detergent|clean(er|ing) ?(brush|concentrate|spray|tablet)?s?$|(purpose|surface|floor|bathroom|glass|toilet|kitchen|swimwear) clean|dish ?(soap|wash)|dryer ball|fabric soft|\bstain\b|disinfect|air (freshener|purif)|^(?!.*(facial|bath)).*sponge|surfactant/],
-  ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|\bmilk\b(?! bag)|juice|seasoning/],
+  ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|(?<!(body|cleansing|bath) )\bmilk\b(?! (bag|bath))|juice|seasoning/],
   ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
   ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
   ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|furniture|repellent|zero waste/],
@@ -132,12 +132,32 @@ export const CATEGORY_RULES = [
   ["Gifts and sets", /\bgift|\bkits?\b|\bsets?\b|collection|bundle/],
   ["Clothing", /shirt|socks?\b|underwear|\bbrief|dress|pants|leggings|jacket|apparel|clothing|vest\b/],
 ]
-const matchCategory = (text) => CATEGORY_RULES.find(([, re]) => re.test(text.toLowerCase()))?.[0]
+// Product types that the general rules would put in the wrong place.
+const TYPE_FIXES = [
+  ["Makeup", /^(lip stain|beauty sponge|bb cream|cc cream|cuticle oil|eyebrow grooming kit|brow|setting (powder|spray).*)$/],
+  ["Face", /^(pimple patch|eye (gel|treatment|wrinkle pad))$/],
+  ["Bath and body", /^(body (moisturizer|serum|cleanser|milk)|moisturizing gloves|herbal oil|aftercare|travel size toiletries)$/],
+  ["Fragrance and candles", /^(pillow mist|wax warmer|wax melts?)$/],
+  ["Laundry and cleaning", /cleaning (essentials )?(set|kit)|dish cleaning|dish cloth|microfiber cloth/],
+  ["Home and garden", /duvet|plant grow|washcloth|mattress/],
+  ["Kitchen and dining", /^(lid set|dinnerware set|insulated stainless steel)$/],
+  ["Period and intimate care", /lubric|^intimacy$/],
+  ["Food and drink", /^bagged herb$/],
+]
+// These say how something is sold, not what it is, so the name is tried first.
+const VAGUE_TYPE = /^(sale|accessor(y|ies)|health & beauty|new|all|.*bundles?)$/
+const find = (rules, text) => rules.find(([, re]) => re.test(text))?.[0]
+// In names, "vitamin" and "mineral" usually describe a cream or makeup rather than a supplement.
+const byName = (name) => find(CATEGORY_RULES, name.replace(/\b(multi-?)?(vitamin|mineral)s?\b(?! (gumm|cap|tab|soft))/g, ""))
 
-// The shop's own product type is the better clue; the name is used when the type says nothing.
-export const category = (type, name) =>
-  (/tampon|menstrual|vaginal/i.test(name || "") && "Period and intimate care") ||
-  matchCategory(type || "") || matchCategory(name || "") || "Other"
+// The shop's own product type is the better clue; the name is used when the type says little.
+export function category(rawType, rawName) {
+  const type = (rawType || "").trim().toLowerCase()
+  const name = (rawName || "").toLowerCase()
+  if (/tampon|menstrual|vaginal|leakproof/.test(name)) return "Period and intimate care"
+  const byType = find(TYPE_FIXES, type) || find(CATEGORY_RULES, type)
+  return (VAGUE_TYPE.test(type) ? byName(name) || byType : byType || byName(name)) || "Other"
+}
 
 const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }
 function brandName(name) {

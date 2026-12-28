@@ -58,5 +58,10 @@ test("puts products in the narrowest matching category", () => {
   }
   for (const [type, want] of Object.entries(cases)) assert.equal(category(type, ""), want, type)
   assert.equal(category("", "Molly's Suds Laundry Powder"), "Laundry and cleaning")
+  assert.equal(category("TikTok Bundle", "Spray Sunscreen SPF 30"), "Sun care")
+  assert.equal(category("Sale", "Energy Burst Multi-Mineral Body Milk 200ml"), "Bath and body")
+  assert.equal(category("Apparel", "Leakproof Seamless Brief"), "Period and intimate care")
+  assert.equal(category("Lip Stain", ""), "Makeup")
+  assert.equal(category("Swedish Dish Cloth", ""), "Laundry and cleaning")
   assert.equal(category("Zzz", "Zzz"), "Other")
 })
