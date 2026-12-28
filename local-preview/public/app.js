@@ -1016,7 +1016,7 @@ $("#tiers").innerHTML = [3, 2, 1]
       )
         .map(
           (x) =>
-            `<li${x.k ? ` id="lab-${x.k}"` : ""}><b>${esc(x.n)}${x.k ? ` <span class="mu sm" data-n="${x.k}"></span>` : ""}</b><p>${esc(x.y)} <a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.s)}</a></p></li>`,
+            `<li${x.k ? ` id="lab-${x.k}"` : ""}><b>${esc(x.n)}${x.k ? ` <span class="mu sm" data-n="${x.k}"></span>` : ""}</b><p>${esc(x.y)} <a href="${esc(x.u)}" target="_blank" rel="noopener">${esc(x.s)}</a>${x.seen ? "" : '<br><small class="mu">Not confirmed on the source page yet</small>'}</p></li>`,
         )
         .join("")}</ul></div>`,
   )
@@ -1093,7 +1093,7 @@ async function showProduct(id) {
  <p class="acts">${(p.shops || []).map(buy).join("")}${heart(v)}</p>${colorDots(v)}
  <h2>The company</h2>${company(v)}</div></div></div>
  <div class="in">${timeline(v)}</div>
- <div class="in two"><div><h2>Certificates</h2>${certs.map(cert).join("") || '<p class="sub">We haven’t matched this product or brand to a certification list yet.</p>'}${maybe.length ? `<h2>Possible certifications, not confirmed</h2><p class="sub">Matched by brand name only, so this could be a different company.</p>${maybe.map((c) => `<p>${esc(c.certification)}, certifier: ${esc(c.certifier)}.${c.private_only ? " Only you can see this one." : ""}${isLink(c.evidence_link) ? ` <a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>` : ""}</p>`).join("")}` : ""}${vague(v)}</div>
+ <div class="in two"><div><h2>Certificates</h2>${certs.map(cert).join("") || '<p class="sub">We haven’t matched this product or brand to a certification list yet.</p>'}${maybe.length ? `<h2>Possible certifications, not confirmed</h2><p class="sub">These matched on part of a name, so check before you rely on them.</p>${maybe.map((c) => `<p>${esc(c.certification)}, certifier: ${esc(c.certifier)}. ${c.close_name ? `The certifier lists “${esc(c.certified_product)}”, which may not be this exact product.` : "Matched by brand name only, so this could be a different company."}${c.private_only ? " Only you can see this one." : ""}${isLink(c.evidence_link) ? ` <a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>` : ""}</p>`).join("")}` : ""}${vague(v)}</div>
  <div><h2>What the listing says</h2>${keys.length ? `<p class="sub">These statements come from the brand or seller. MOMM has not verified them.</p><dl>${keys.map((k) => `<dt>${FIELDS[k]}</dt><dd>${esc(fieldText(k, p.details[k]))}</dd>`).join("")}</dl>` : '<p class="sub">Details such as ingredients and origin haven’t been collected for this product yet.</p>'}</div></div>`
   scrollTo({ top: 0, behavior: "instant" })
   $("#product h1").focus({ preventScroll: true })

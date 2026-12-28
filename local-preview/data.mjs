@@ -186,13 +186,11 @@ function shorten(quote) {
   return best.length < 190 ? best : best.slice(0, 180).replace(/\s\S*$/, "") + "…"
 }
 
-// Certifiers and shops name the same product slightly differently: "Bathroom Cleaner Starter Set".
-const sameName = (name) =>
-  String(name || "")
-    .replace(/ (starter set|tablet refills|refills)$/i, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
+// The same words, ignoring case and punctuation.
+const plain = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+// "Bathroom Cleaner Starter Set" and "Bathroom Cleaner Tablet Refills" are both close to "Bathroom Cleaner",
+// but the certifier may not have covered them, so a close name is only a possible match.
+const withoutPack = (name) => plain(name).replace(/ (starter set|tablet refills|refills)$/, "")
 
 export function build(raw) {
   const details = new Map()
@@ -205,10 +203,14 @@ export function build(raw) {
   }
   const certs = new Map()
   const named = new Map()
+  const close = new Map()
   for (const c of raw.certifications) {
     if (/^named product/i.test(c.scope || "")) {
-      // Covers one named product, not the brand, so it only goes on a product with the same name.
-      if (sameName(c.certified_product)) named.set(`${c.site}|${sameName(c.certified_product)}|${c.certification}`, c)
+      // Covers one named product, not the brand, so it only goes on a product with exactly that name.
+      if (plain(c.certified_product)) {
+        named.set(`${c.site}|${plain(c.certified_product)}|${c.certification}`, c)
+        close.set(`${c.site}|${withoutPack(c.certified_product)}|${c.certification}`, c)
+      }
       continue
     }
     if (!certs.has(c.site)) certs.set(c.site, [])
@@ -248,7 +250,7 @@ export function build(raw) {
       details: details.get(p.product_uid) || {},
       certifications: sustaimarket || resold ? [] : certs.get(site) || certs.get(p.source) || [],
       productCertifications:
-        sustaimarket || resold ? [] : namedTypes.map((t) => named.get(`${site}|${sameName(p.name)}|${t}`)).filter(Boolean),
+        sustaimarket || resold ? [] : namedTypes.map((t) => named.get(`${site}|${plain(p.name)}|${t}`)).filter(Boolean),
     }
     // Sustaimarket is closing, so it is never offered as a place to buy.
     const shops = [out.details.where_to_buy || []].flat().filter((s) => /^https:\/\//.test(s?.url || "") && !/sustaimarket/i.test(s.url + s.seller))
@@ -260,6 +262,11 @@ export function build(raw) {
     out.possibleMatches = resold
       ? []
       : [...(possible.get(`${site}|${p.brand}`) || possible.get(`${p.source}|${p.brand}`) || new Map()).values()]
+    if (!sustaimarket && !resold)
+      for (const t of namedTypes) {
+        const c = close.get(`${site}|${withoutPack(p.name)}|${t}`)
+        if (c && !out.productCertifications.some((x) => x.certification === t)) out.possibleMatches.push({ ...c, close_name: true })
+      }
     return out
   })
   // Products with photos and details first, so the shop opens on the most complete ones.

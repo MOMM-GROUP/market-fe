@@ -127,7 +127,7 @@ const CLAIM = {
   "carbon neutral": ["mfg-energy"],
 }
 const VAGUE = ["natural", "non-toxic", "hypoallergenic", "dermatologist-tested", "reef-safe"]
-// Labels guide. k = key in EV when we have data for it. Every row has the page it was checked against.
+// Labels guide. k = key in EV when we have data for it. u is the source page. seen = we opened that page on 2026-12-28 and it says this; the rest come from search summaries.
 const LABELS = [
   {
     n: "NSF Certified for Sport (supplements)",
@@ -136,6 +136,7 @@ const LABELS = [
     y: "NSF tests that contents match the label, for unsafe contaminants, and for 290 substances banned in sport.",
     u: "https://www.nsfsport.com/our-mark.php",
     s: "NSF",
+    seen: true,
   },
   {
     n: "USDA Organic",
@@ -144,21 +145,24 @@ const LABELS = [
     y: "An accredited certifier inspects on site at least once a year.",
     u: "https://www.govinfo.gov/content/pkg/FR-2023-01-19/html/2023-00702.htm",
     s: "Federal Register",
+    seen: true,
   },
   {
     n: "EPA Safer Choice",
     lv: 3,
     k: "epa",
-    y: "Outside specialists review every ingredient, and EPA runs yearly checks with on-site audits every three years (rule as of 2016).",
+    y: "Approved outside specialists review the ingredients. Yearly checks include an on-site audit every three years (rule as of 2016).",
     u: "https://www.govinfo.gov/content/pkg/FR-2016-03-17/pdf/2016-06053.pdf",
     s: "Federal Register",
+    seen: true,
   },
   {
     n: "GOTS (organic textiles)",
     lv: 3,
-    y: "Independent certifiers inspect every processing step on site each year, including working conditions.",
-    u: "https://global-standard.org/certification-and-labelling/certification",
+    y: "Independent certifiers audit every facility on site each year. The rules cover workers’ rights too.",
+    u: "https://global-standards.org/our-standards/gots",
     s: "GOTS",
+    seen: true,
   },
   {
     n: "Fair Trade Certified",
@@ -177,30 +181,34 @@ const LABELS = [
   {
     n: "Regenerative Organic Certified",
     lv: 3,
-    y: "Approved certifiers audit every year, on top of organic certification.",
+    y: "Approved certifiers do an on-site audit, and unannounced inspections are required.",
     u: "https://regenorganic.org/becoming-regenerative-organic-certified/",
     s: "Regenerative Organic Alliance",
+    seen: true,
   },
   {
     n: "OEKO-TEX Standard 100",
     lv: 3,
-    y: "Institutes lab-test the product, and the certificate lasts one year.",
+    y: "An OEKO-TEX institute lab-tests samples and visits the maker. The certificate lasts one year.",
     u: "https://www.oeko-tex.com/fileadmin/user_upload/Factsheet_STANDARD_100_EN_01.2021.pdf",
     s: "OEKO-TEX",
+    seen: true,
   },
   {
     n: "Cradle to Cradle Certified",
     lv: 3,
-    y: "An independent assessor evaluates the product, then the institute verifies it.",
+    y: "An outside assessor evaluates the product, then the institute’s certification body certifies it.",
     u: "https://c2ccertified.org/get-certified/the-process",
     s: "C2C Institute",
+    seen: true,
   },
   {
     n: "Non-GMO Project Verified",
     lv: 3,
-    y: "Independent evaluators review it every year. High-risk crops are lab-tested.",
+    y: "Four independent evaluators check products against the standard and review them every year.",
     u: "https://www.nongmoproject.org/technical-administrators",
     s: "Non-GMO Project",
+    seen: true,
   },
   {
     n: "B Corp",
@@ -236,31 +244,35 @@ const LABELS = [
   {
     n: "Certified Vegan (Vegan Action)",
     lv: 2,
-    y: "Staff review supplier paperwork once a year. No site audit is described.",
+    y: "Vegan Action’s own specialists review each application. No site audit is described.",
     u: "https://vegan.org/apply",
     s: "Vegan Action",
+    seen: true,
   },
   {
     n: "Women’s Business Enterprise (WBENC)",
     lv: 2,
-    y: "WBENC’s regional partners review documents and interview the owner.",
+    y: "WBENC’s regional partners review documents and make a site visit with the owner.",
     u: "https://www.wbenc.org/certification/certification-process",
     s: "WBENC",
+    seen: true,
   },
   {
     n: "1% for the Planet",
     lv: 2,
-    y: "Staff check sales records and donation receipts each year.",
+    y: "Staff check proof of sales and proof of donations each year.",
     u: "https://onepercentfortheplanet.org/faqs",
     s: "1% for the Planet",
+    seen: true,
   },
   {
     n: "PETA cruelty-free",
     lv: 1,
     k: "peta",
-    y: "The CEO signs a statement and sends paperwork. We found no sign of an audit.",
-    u: "https://crueltyfree.peta.org/?p=301",
+    y: "The company signs a statement that it doesn’t test on animals. We found no sign of an audit.",
+    u: "https://crueltyfree.peta.org/",
     s: "PETA",
+    seen: true,
   },
   {
     n: "Made in USA",
@@ -279,9 +291,10 @@ const LABELS = [
   {
     n: "BPI Compostable",
     lv: 3,
-    y: "Approved labs test it, and NSF reviews the results.",
+    y: "Approved labs test it against compostability standards, and it also limits fluorinated chemicals.",
     u: "https://bpiworld.org/why-bpi",
     s: "BPI",
+    seen: true,
   },
   {
     n: "Certified Gluten-Free (GFCO)",
@@ -300,9 +313,10 @@ const LABELS = [
   {
     n: "COSMOS (organic and natural cosmetics)",
     lv: 3,
-    y: "An authorized certifier inspects the maker and certifies the product.",
+    y: "An authorized certifier visits the maker, certifies the product and audits every year.",
     u: "https://www.cosmos-standard.org/en/certification/cosmos-certification/",
     s: "COSMOS",
+    seen: true,
   },
   {
     n: "EU Organic",
@@ -335,9 +349,10 @@ const LABELS = [
   {
     n: "GREENGUARD Gold",
     lv: 3,
-    y: "The testing company UL lab-tests chemical emissions and keeps monitoring.",
+    y: "The testing company UL tests the product in a lab for chemicals released into the air.",
     u: "https://www.ul.com/news/ul-announces-greenguard-gold-certification-rh-baby-child-furniture-0",
     s: "UL",
+    seen: true,
   },
   {
     n: "SCS Recycled Content",
@@ -370,23 +385,26 @@ const LABELS = [
   {
     n: "WRAP (factory conditions)",
     lv: 3,
-    y: "Accredited monitors audit each factory, and surprise visits can follow.",
+    y: "An outside monitoring firm audits each factory, and unannounced visits can follow.",
     u: "https://wrapcompliance.org/certification/",
     s: "WRAP",
+    seen: true,
   },
   {
     n: "SA8000 (working conditions)",
     lv: 3,
-    y: "Accredited certifiers audit on a three-year cycle, with some surprise visits.",
+    y: "An accredited certifier audits on site. The certificate lasts three years, with visits about twice a year, some unannounced.",
     u: "https://sa-intl.org/resources/sa8000-getting-started/",
     s: "SAI",
+    seen: true,
   },
   {
     n: "Rainforest Alliance",
     lv: 3,
-    y: "Independent certifiers audit every year, plus surprise audits on 10% of holders.",
+    y: "Independent certifiers audit every year, plus surprise audits on 10% of certificate holders.",
     u: "https://www.rainforest-alliance.org/business/certification/the-rainforest-alliance-assurance-system-supporting-due-diligence-across-the-supply-chain/",
     s: "Rainforest Alliance",
+    seen: true,
   },
   {
     n: "Climate Neutral Certified",
@@ -401,6 +419,7 @@ const LABELS = [
     y: "Bluesign’s own assessors visit factories at least every three years.",
     u: "https://www.bluesign.com/en/faq",
     s: "Bluesign",
+    seen: true,
   },
   {
     n: "Kosher (KSA)",
@@ -419,16 +438,18 @@ const LABELS = [
   {
     n: "Vegan Society Trademark",
     lv: 2,
-    y: "Staff check ingredients and production, and it renews every year.",
+    y: "Staff check every product and ingredient before the mark can be used, and the licence has to be renewed.",
     u: "https://www.vegansociety.com/sites/default/files/uploads/downloads/The_Vegan_Trademark_Standards.pdf",
     s: "Vegan Society",
+    seen: true,
   },
   {
     n: "Vegetarian Society Approved",
     lv: 2,
-    y: "Staff check ingredient lists and visit only when they think it is needed.",
+    y: "It checks ingredients against its own rules. We found no audit schedule.",
     u: "https://vegsoc.org/trademarks/trademark-criteria",
     s: "Vegetarian Society",
+    seen: true,
   },
   {
     n: "Declare",
@@ -566,7 +587,7 @@ const GOALS = [
         k: "safer",
         n: "Safer cleaning chemicals",
         of: ["epa"],
-        w: { 3: "EPA Safer Choice lists this exact cleaner after outside specialists reviewed every ingredient." },
+        w: { 3: "EPA Safer Choice lists this exact cleaner after outside specialists reviewed its ingredients." },
       },
       {
         k: "organic",

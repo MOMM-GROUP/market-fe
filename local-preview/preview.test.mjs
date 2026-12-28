@@ -22,7 +22,7 @@ const store = build({
   ],
   certifications: [
     { site: "example.com", certification: "B Corp", certifier: "B Lab", scope: "company" },
-    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Rose Soap Refills" },
+    { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "ROSE soap" },
     { site: "example.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Lemon Soap" },
   ],
   nameMatches: [
@@ -102,7 +102,7 @@ test("doesn't reveal a product's origin in its id or show a price without a curr
 })
 
 test("a certificate for one named product stays on that product", () => {
-  assert.deepEqual(get(uid).productCertifications.map((c) => c.certified_product), ["Rose Soap Refills"])
+  assert.deepEqual(get(uid).productCertifications.map((c) => c.certified_product), ["ROSE soap"])
   assert.deepEqual(valuesRecord(get(uid)).e.sort(), ["bcorp", "epa"])
   for (const other of ["example.com:3", "sustaimarket.com:2"]) {
     assert.deepEqual(get(other).productCertifications, [])
@@ -156,4 +156,18 @@ test("lists where to buy, never Sustaimarket", () => {
 test("new brands use the brand's own launch date", () => {
   assert.equal(valuesRecord({ ...get(uid), details: { brand_launched: "2025-07" } }).y, 2025.5)
   assert.equal(valuesRecord(get(uid)).y, undefined)
+})
+
+test("a close product name is only a possible match", () => {
+  const product = (id, name) => ({ product_uid: `b.com:${id}`, source: "b.com", brand: "B", name, source_url: `https://b.com/${id}` })
+  const built = build({
+    origin: "test", details: [], products: [product(1, "Bathroom Cleaner Starter Set"), product(2, "Bathroom Cleaner Tablet Refills")],
+    certifications: [{ site: "b.com", certification: "EPA Safer Choice", certifier: "EPA", scope: "named product only", certified_product: "Bathroom Cleaner Starter Set" }],
+  })
+  const [set, refills] = ["Starter Set", "Tablet Refills"].map((end) => built.products.find((p) => p.name.endsWith(end)))
+  assert.equal(set.productCertifications.length, 1)
+  assert.deepEqual(set.possibleMatches, [])
+  assert.deepEqual(refills.productCertifications, [])
+  assert.equal(refills.possibleMatches[0].close_name, true)
+  assert.equal(valuesRecord(refills).e, undefined)
 })
