@@ -75,3 +75,14 @@ test("saved Sustaimarket photos are copied under the product's id", () => {
   assert.equal(c.list.find((r) => r.id === id).im, images[0])
   assert.equal(fs.readFileSync(path.join(dir, "photo", `${id}.jpg`), "utf8"), "photo")
 })
+
+test("sizes of one item share a card, and each keeps its own page", () => {
+  const sizes = ["8 oz", "16 oz"].map((s, i) => product(`acme.com:s${i}`, { name: `Hand Balm ${s}`, price: 10 + i * 6, show_on_site: true }))
+  const c = publicCatalog({ ...raw, products: sizes, details: [], certifications: [] })
+  assert.equal(c.info.products, 1)
+  const pages = all(c)
+  assert.equal(pages.length, 2)
+  for (const p of pages) assert.deepEqual(p.sizes.map((s) => [s.label, s.price]), [["8 oz", 10], ["16 oz", 16]])
+  // The page that isn't listed carries its own short record.
+  assert.equal(pages.filter((p) => p.record).length, 1)
+})
