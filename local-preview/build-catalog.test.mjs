@@ -14,7 +14,7 @@ const raw = {
     product("acme.com:3", { show_on_site: true, sold_for_other_maker: true, maker: "Other" }),
     product("sustaimarket.com:4", { brand: "Third", show_on_site: true, image_urls: ["https://sustaimarket.com/4.jpg"] }),
   ],
-  details: [{ product_uid: "acme.com:1", field: "ingredients", value: "Olive oil" }, { product_uid: "acme.com:1", field: "internal_note", value: "x" }],
+  details: [{ product_uid: "acme.com:1", field: "ingredients", value: "Olive oil" }, { product_uid: "acme.com:1", field: "internal_note", value: "x" }, { product_uid: "acme.com:1", field: "filter_group", value: "Bath and body" }],
   certifications: ["B Corp", "COSMOS", "USDA Organic"].map((certification) => ({ site: "acme.com", certification, certifier: "C", scope: "company" })),
   nameMatches: [{ site: "acme.com", brand: "Acme", certification: "COSMOS", certifier: "C", private_only: true }],
 }
@@ -30,7 +30,7 @@ test("only approved products are written, unless the copy is private", () => {
 test("private lists, name-only matches, internal fields and sources stay out", () => {
   const c = publicCatalog(raw)
   const text = JSON.stringify([c.list, all(c)])
-  assert.doesNotMatch(text, /COSMOS|internal_note|sustaimarket|product_uid|possibleMatches|"uid"|"from"|acme\.com:1/)
+  assert.doesNotMatch(text, /COSMOS|internal_note|filter_group|sustaimarket|product_uid|possibleMatches|"uid"|"from"|acme\.com:1/)
   const own = all(c).find((p) => p.brand === "Acme")
   assert.deepEqual(own.certifications.map((x) => x.certification), ["B Corp", "USDA Organic"])
   assert.deepEqual(all(c).find((p) => p.brand === "Other").certifications, [])
@@ -50,7 +50,14 @@ test("stops before writing a name visitors must not see, and keeps other people'
   assert.throws(() => write(publicCatalog(bad), dir), /must not see/)
   assert.deepEqual(fs.readdirSync(dir), [])
   write(publicCatalog(raw), dir)
-  assert.ok(fs.existsSync(path.join(dir, "list.json")))
+  const info = JSON.parse(fs.readFileSync(path.join(dir, "info.json"), "utf8"))
+  const listed = info.categories.flatMap(({ name, file, products }) => {
+    const records = JSON.parse(fs.readFileSync(path.join(dir, "list", `${file}.json`), "utf8"))
+    assert.equal(records.length, products)
+    for (const r of records) assert.equal(r.c, name)
+    return records
+  })
+  assert.equal(listed.length, info.products)
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "other-"))
   fs.writeFileSync(path.join(other, "keep.txt"), "x")
   assert.throws(() => write(publicCatalog(raw), other), /other files/)

@@ -14,6 +14,10 @@ const SHOWN = [/^USDA Organic/i, /^EPA Safer Choice/i, /^B Corp$/i]
 const NEVER = /sustaimarket|otterlist|"product_uid"|private_only/i
 const FIELDS = ["id", "name", "brand", "soldBy", "category", "type", "price", "currency", "available", "url", "date", "images", "details", "shops"]
 
+// Used to sort products into filters, and not meant to be read.
+const INTERNAL = ["filter_group", "size_group"]
+const slug = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
+
 const shown = (list) =>
   list
     .filter((c) => !c.private_only && SHOWN.some((re) => re.test(c.certification)))
@@ -33,15 +37,25 @@ export function publicCatalog(raw, { includeUnapproved = false } = {}) {
     const safe = { ...p, images, url: closing ? null : p.url, certifications: shown(p.certifications), productCertifications: shown(p.productCertifications), possibleMatches: [] }
     list.push({ ...valuesRecord(safe), ...(images[0] ? { im: images[0] } : {}) })
     const out = Object.fromEntries(FIELDS.map((k) => [k, safe[k]]))
+    out.details = Object.fromEntries(Object.entries(p.details).filter(([k]) => !INTERNAL.includes(k)))
     const group = p.id.slice(0, 3)
     if (!groups.has(group)) groups.set(group, {})
     groups.get(group)[p.id] = { ...out, certifications: safe.certifications, productCertifications: safe.productCertifications, ...(closing ? { noShopLink: true } : {}) }
   }
-  return { list, groups, info: { built: new Date().toISOString(), products: list.length, private: includeUnapproved } }
+  // One list per category, so a phone only downloads the category being looked at.
+  const lists = new Map()
+  for (const record of list) {
+    const file = slug(record.c)
+    if (!lists.has(file)) lists.set(file, [])
+    lists.get(file).push(record)
+  }
+  const categories = [...lists].map(([file, records]) => ({ name: records[0].c, file, products: records.length }))
+  categories.sort((a, b) => b.products - a.products)
+  return { list, lists, groups, info: { built: new Date().toISOString(), products: list.length, private: includeUnapproved, categories } }
 }
 
 export function write(catalog, dir) {
-  const files = [["list.json", catalog.list], ...[...catalog.groups].map(([g, v]) => [`p/${g}.json`, v]), ["info.json", catalog.info]].map(
+  const files = [...[...catalog.lists].map(([c, v]) => [`list/${c}.json`, v]), ...[...catalog.groups].map(([g, v]) => [`p/${g}.json`, v]), ["info.json", catalog.info]].map(
     ([name, value]) => [name, JSON.stringify(value)],
   )
   for (const [name, text] of files) {
@@ -52,7 +66,7 @@ export function write(catalog, dir) {
   if (fs.existsSync(dir) && fs.readdirSync(dir).length && !fs.existsSync(path.join(dir, "info.json")))
     throw new Error(`${dir} has other files in it. Choose an empty folder.`)
   fs.rmSync(dir, { recursive: true, force: true })
-  fs.mkdirSync(path.join(dir, "p"), { recursive: true })
+  for (const folder of ["list", "p"]) fs.mkdirSync(path.join(dir, folder), { recursive: true })
   for (const [name, text] of files) fs.writeFileSync(path.join(dir, name), text)
   return { files: files.length, bytes: files.reduce((n, [, text]) => n + Buffer.byteLength(text), 0) }
 }
