@@ -258,6 +258,7 @@ const GROUPS = {
 const NAME_FIXES = [
   ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
   ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
+  ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt)s?\b/],
   ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
 ]
 export function grouped(groups, own, name = "") {

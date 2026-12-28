@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 import http from "node:http"
 import { build, category, grouped } from "./data.mjs"
 import { createServer } from "./server.mjs"
-import { facets, wearSize } from "./facets.mjs"
+import { facets, shoeSizes, wearSize } from "./facets.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
@@ -201,6 +201,12 @@ test("brings differently written sizes together, and prefers the ones in stock",
   const read = (category, details) => facets({ category, name: "Thing", details })
   assert.deepEqual(read("Clothing", { clothing_size: ["S", "M", "L"], sizes_available: ["M"] }).clothing_size, ["M"])
   assert.deepEqual(read("Shoes", { shoe_size: ["US 7 | EU 38"] }).shoe_size, ["US 7"])
+  assert.deepEqual(read("Shoes", { shoe_size: ["US 7 | EU 38"], gender_or_audience: ["Women"] }).shoe_size, ["Women’s US 7"])
+  assert.deepEqual(read("Shoes", { shoe_size: ["9D", "9.5D"] }), { shoe_size: ["US 9", "US 9.5"], shoe_width: ["D (men’s medium)"] })
+  assert.deepEqual(read("Shoes", { shoe_width: ["Medium (D)", "Wide (EE)", "narrow"] }).shoe_width, ["D (men’s medium)", "EE (men’s wide)", "Narrow"])
+  assert.deepEqual(["m9 / w10.5", "Mens 9-9.5 | Womens 10-10.5", "38", "0-3m", "XL"].map((v) => shoeSizes(v)), [
+    ["Men’s US 9", "Women’s US 10.5"], ["Men’s US 9", "Men’s US 9.5", "Women’s US 10", "Women’s US 10.5"], ["EU 38"], ["0-3 months"], ["XL"],
+  ])
   assert.deepEqual(read("Hair", { hair_type: ["curly", "coily"], spf: { spf: 30, original: "SPF 30" } }), { hair_type: ["Curly or coily"], spf: ["SPF 30 to 49"] })
   assert.deepEqual(read("Kitchen and dining", { dishwasher_safe: "yes", microwave_safe: "no" }).features, ["Dishwasher safe"])
   assert.equal(read("Clothing", { length: { inches: 40, original: '40" long' } }).length, undefined)
@@ -235,6 +241,15 @@ test("cloth counts as made of one thing only when the listing says so", () => {
   assert.deepEqual(made("100% Cotton Brief", { material: ["cotton", "nylon"] }), [["cotton", "nylon"], 1, undefined])
   assert.deepEqual(made("Skillet", { material: ["cast iron"] }, "Kitchen and dining"), [["cast iron"], undefined, undefined])
   assert.deepEqual(made("Cutting Board", { material: ["bamboo"] }, "Kitchen and dining"), [["bamboo"], undefined, undefined])
+})
+
+test("leather in a shoe's name counts as its material, and vegan leather doesn't", () => {
+  const made = (name, claims = [], category = "Shoes") =>
+    valuesRecord({ id: "1", name, category, shops: [], certifications: [], productCertifications: [], images: [], details: { claims } })
+  assert.deepEqual(made("Combat Boots Black CXL").o, ["leather"])
+  assert.deepEqual(made("Deerskin Boot", ["vegan"]).o, undefined)
+  assert.deepEqual(made("Vegan Leather Boot").o, undefined)
+  assert.deepEqual(made("Leather Care Kit").o, undefined)
 })
 
 test("lining and trim count towards what an item is made of, and sewing thread doesn't", () => {

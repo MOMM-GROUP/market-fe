@@ -140,7 +140,7 @@ const CLAIMED = /^(vegan|vegetarian|gluten-free|non-gmo)$/
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 const nutrient = (s) => cap(s).replace(/\b(dha|epa|gaba|5-htp)\b/i, (x) => x.toUpperCase()).replace(/^Vitamin ([a-z]\d*)$/, (_, x) => "Vitamin " + x.toUpperCase()).replace(/^Coq/, "CoQ")
 const diaper = (s) => (/^(nb|newborn)/i.test(s) ? "Newborn" : s.replace(/^(?:size )?(\d).*/i, "Size $1"))
-const WRITE = { phone_model: (s) => phone(s), key_nutrients: nutrient, diaper_size: diaper }
+const WRITE = { phone_model: (s) => phone(s), shoe_width: (s) => width(s), key_nutrients: nutrient, diaper_size: diaper }
 const phone = (s) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bIphone/g, "iPhone").replace(/(\d)E\b/g, "$1e")
 function words(field, value) {
   return list(value)
@@ -160,7 +160,21 @@ export function wearSize(v) {
   if (/^\d{1,2}t$/.test(s)) return s.toUpperCase()
   return /^\d{1,2}(\.5)?$/.test(s) ? s.replace(/^0(?=\d)/, "") : null
 }
-const shoeSize = (v) => /\bUS\s*(\d+(?:\.5)?)/i.exec(v)?.[1].replace(/^/, "US ") || (/^\d{1,2}(\.5)?$/.test(v.trim()) ? v.trim() : null)
+// Shoe sizes, which differ for women and men: "US 8.5 | EU 40", "m9 / w10.5", "9D", "Mens 9-9.5 | Womens 10-10.5".
+const WHOSE = { m: "Men’s", w: "Women’s" }
+export function shoeSizes(v, whose = "", currency = "USD") {
+  const s = String(v).trim()
+  const both = [...s.matchAll(/\b(m|w)(?:en'?s|omen'?s)?\s*(\d+(?:\.5)?)(?:-(\d+(?:\.5)?))?/gi)]
+  if (both.length) return both.flatMap(([, who, from, to]) => [from, to].filter(Boolean).map((n) => `${WHOSE[who.toLowerCase()]} US ${n}`))
+  const us = /\bUS\s*(\d+(?:\.5)?)/i.exec(s)?.[1]
+  const n = us || /^(\d{1,2}(?:\.5)?)\s*[A-E]{0,3}$/.exec(s)?.[1]
+  if (!n) return [wearSize(s)]
+  if (!us && n >= 34) return [`EU ${n}`]
+  if (!us && currency !== "USD") return [currency === "GBP" ? `UK ${n}` : n]
+  return [`${whose ? whose + " " : ""}US ${n}`]
+}
+// Men's shoes in D are medium and in EE wide. Women's run one step narrower.
+const width = (s) => ({ d: "D (men’s medium)", e: "E (men’s wide)", ee: "EE (men’s wide)", eee: "EEE (men’s extra wide)" })[/^(?:.*\()?([a-e]{1,3})\)?$/i.exec(s)?.[1].toLowerCase()] || cap(s)
 const age = (v) => {
   const from = /^(?:ages? )?(\d+)\s*(?:\+|and up)$/i.exec(v.trim())
   return from ? `${from[1]} and up` : wearSize(v)
@@ -211,8 +225,14 @@ export function facets(p) {
     put(field, pickAll(rules, list(d[field]).join(" ; ").toLowerCase()))
   // Sizes in stock when we know them, otherwise every size it comes in.
   const sizes = (read, ...fields) => fields.map((f) => good(list(d[f]).map(read))).find((s) => s.length) || []
-  if (p.category === "Shoes") put("shoe_size", sizes(shoeSize, "sizes_available", "shoe_size"))
-  else if (WORN.has(p.category)) put("clothing_size", sizes(wearSize, "sizes_available", "clothing_size", "size_group", "size"))
+  if (p.category === "Shoes") {
+    const who = `${list(d.gender_or_audience)} ${p.name}`.toLowerCase()
+    const [women, men] = [/\bwomen/.test(who), /\bmen/.test(who)]
+    const read = (v) => shoeSizes(v, women === men ? "" : women ? WHOSE.w : WHOSE.m, p.currency)
+    put("shoe_size", ["sizes_available", "shoe_size"].map((f) => good(list(d[f]).flatMap(read))).find((s) => s.length) || [])
+    // "9D" gives the width too.
+    if (!out.shoe_width) put("shoe_width", good(list(d.sizes_available ?? d.shoe_size).map((v) => /^\d+(?:\.5)?\s*([A-E]{1,3})$/.exec(v)?.[1])).map(width))
+  } else if (WORN.has(p.category)) put("clothing_size", sizes(wearSize, "sizes_available", "clothing_size", "size_group", "size"))
   if (PERSONAL.has(p.category)) put("size_group", within(inner(d.volume, "fl_oz"), SIZES))
   const yes = Object.keys(YES).filter((k) => /^(true|yes)$/i.test(String(d[k]))).map((k) => YES[k])
   const no = Object.keys(YES).filter((k) => /^no$/i.test(String(d[k]))).map((k) => YES[k])
