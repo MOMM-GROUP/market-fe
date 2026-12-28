@@ -10,14 +10,8 @@ module.exports = {
     "/vendor",
     "/api/*",
     "/auth/*",
-    "/cart",
-    "/checkout",
-    "/checkout/*",
     "/favorites",
-    "/orders/*",
-    "/orders",
     "/profile",
-    "/returns",
     "/early-access/thank-you",
   ],
   robotsTxtOptions: {
@@ -25,7 +19,7 @@ module.exports = {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin", "/vendor", "/api", "/auth", "/checkout"],
+        disallow: ["/admin", "/vendor", "/api", "/auth"],
       },
     ],
   },

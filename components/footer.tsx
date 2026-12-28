@@ -13,12 +13,21 @@ export function Footer() {
               </div>
               <span className="font-bold text-xl text-white">MOMM Market</span>
             </div>
-            <p className="text-gray-400">Building a marketplace where values matter and everyone benefits.</p>
+            <p className="text-gray-400">Find products that fit your values, and see what&rsquo;s behind each claim.</p>
           </div>
 
           <div className="space-y-4">
             <h4 className="font-semibold text-white">About MOMM</h4>
             <div className="space-y-2 text-sm">
+              <Link href="/about" className="block text-gray-400 hover:text-white transition-colors">
+                About
+              </Link>
+              <Link href="/how-we-check" className="block text-gray-400 hover:text-white transition-colors">
+                How we check claims
+              </Link>
+              <Link href="/disclosure" className="block text-gray-400 hover:text-white transition-colors">
+                How we make money
+              </Link>
               <Link href="/contact" className="block text-gray-400 hover:text-white transition-colors">
                 Contact
               </Link>
@@ -86,7 +95,7 @@ export function Footer() {
         </div>
 
         <div className="border-t border-gray-700 mt-8 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-gray-400">&copy; 2025 MOMM Market. All rights reserved.</p>
+          <p className="text-sm text-gray-400">&copy; {new Date().getFullYear()} MOMM Market. All rights reserved.</p>
           <div className="flex gap-6 text-sm">
             <Link href="/terms" className="text-gray-400 hover:text-white transition-colors">
               Terms

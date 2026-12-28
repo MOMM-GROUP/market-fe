@@ -1,5 +1,18 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // MOMM links to the shops that sell each product, so there is no cart or checkout.
+  async redirects() {
+    return [
+      ...["/cart", "/checkout", "/checkout/:path*", "/orders", "/orders/:path*", "/returns", "/deals"].map((source) => ({
+        source,
+        destination: "/products",
+        permanent: false,
+      })),
+      { source: "/vendors/browse", destination: "/vendors", permanent: false },
+      { source: "/certifications", destination: "/how-we-check", permanent: false },
+      { source: "/certifications/:path*", destination: "/how-we-check", permanent: false },
+    ]
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },
