@@ -86,3 +86,11 @@ test("sizes of one item share a card, and each keeps its own page", () => {
   // The page that isn't listed carries its own short record.
   assert.equal(pages.filter((p) => p.record).length, 1)
 })
+
+test("other colors keep their link and photo, without the internal id", () => {
+  const versions = [{ name: "Soap, Blue", product_uid: "acme.com:9", url: "https://acme.com/blue" }]
+  const c = publicCatalog({ ...raw, details: [{ product_uid: "acme.com:1", field: "versions", value: versions }] })
+  const own = all(c).find((p) => p.brand === "Acme")
+  assert.deepEqual(own.details.versions, [{ name: "Soap, Blue", url: "https://acme.com/blue" }])
+  assert.doesNotThrow(() => write(c, fs.mkdtempSync(path.join(os.tmpdir(), "catalog-"))))
+})
