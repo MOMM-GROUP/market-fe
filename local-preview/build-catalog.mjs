@@ -13,7 +13,7 @@ import { valuesRecord } from "./values.mjs"
 const SHOWN = [/^USDA Organic/i, /^EPA Safer Choice/i, /^B Corp$/i]
 // Names that must never appear in what visitors download.
 const NEVER = /sustaimarket|otterlist|"product_uid"|private_only/i
-const FIELDS = ["id", "name", "brand", "soldBy", "category", "type", "price", "currency", "available", "url", "date", "images", "details", "shops"]
+const FIELDS = ["id", "name", "brand", "soldBy", "category", "type", "price", "currency", "available", "url", "date", "images", "details", "shops", "sizes"]
 
 // Used to sort products into filters, and not meant to be read.
 const INTERNAL = ["filter_group", "size_group"]
@@ -34,7 +34,8 @@ export function publicCatalog(raw, { includeUnapproved = false, photos = [], pho
   // Saved photos are named by Sustaimarket's number. They are renamed to the product's id.
   const saved = new Map(photos.map((file) => [path.parse(file).name, file]))
   const copies = new Map()
-  for (const p of store.products) {
+  // Every size gets a page, but only one of them is in the list.
+  for (const p of store.byId.values()) {
     // Sustaimarket is closing, so its links are left out and only its saved photos are used.
     const closing = p.from === "Sustaimarket"
     let images = p.images
@@ -45,12 +46,13 @@ export function publicCatalog(raw, { includeUnapproved = false, photos = [], pho
       images = file ? [`${photoUrl}/${name}`] : []
     }
     const safe = { ...p, images, url: closing ? null : p.url, certifications: shown(p.certifications), productCertifications: shown(p.productCertifications), possibleMatches: [] }
-    list.push({ ...valuesRecord(safe), ...(images[0] ? { im: images[0] } : {}) })
+    const record = { ...valuesRecord(safe), ...(images[0] ? { im: images[0] } : {}) }
+    if (!p.main) list.push(record)
     const out = Object.fromEntries(FIELDS.map((k) => [k, safe[k]]))
     out.details = Object.fromEntries(Object.entries(p.details).filter(([k]) => !INTERNAL.includes(k)))
     const group = p.id.slice(0, 3)
     if (!groups.has(group)) groups.set(group, {})
-    groups.get(group)[p.id] = { ...out, certifications: safe.certifications, productCertifications: safe.productCertifications, ...(closing ? { noShopLink: true } : {}) }
+    groups.get(group)[p.id] = { ...out, certifications: safe.certifications, productCertifications: safe.productCertifications, ...(closing ? { noShopLink: true } : {}), ...(p.main ? { record } : {}) }
   }
   // One list per category, so a phone only downloads the category being looked at.
   const lists = new Map()
