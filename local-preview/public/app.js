@@ -196,7 +196,8 @@ function test(p, skip) {
   if (skip !== "shops" && S.shops.length && !S.shops.some((k) => p.sh.includes(k))) return 0
   if (S.fresh && !isNew(p)) return 0
   if (S.min !== "" || S.max !== "") {
-    if (p.p == null || p.u !== S.cur || (S.min !== "" && p.p < +S.min) || (S.max !== "" && p.p > +S.max)) return 0
+    if (p.p == null || p.u !== S.cur || (S.min !== "" && (p.pm ?? p.p) < +S.min) || (S.max !== "" && p.p > +S.max))
+      return 0
   }
   if (S.rate) {
     const [a, n] = S.rate.split("/")
@@ -774,7 +775,8 @@ try {
 } catch (e) {}
 const favs = new Set(FAVORITES.items.map((i) => i.product_id))
 const heart = (p) =>
-  `<button type="button" class="fav" data-fav="${p.id}" aria-pressed="${favs.has(p.id)}" aria-label="Save ${esc(p.n)} to favorites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3A4.8 4.8 0 0 1 12 6.4a4.8 4.8 0 0 1 8.5 2.9c0 6.1-8.5 11.2-8.5 11.2z"/></svg></button>`
+  // Every size of a product shares one heart.
+  `<button type="button" class="fav" data-fav="${p.m || p.id}" aria-pressed="${favs.has(p.m || p.id)}" aria-label="Save ${esc(p.n)} to favorites"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5S3.5 15.4 3.5 9.3A4.8 4.8 0 0 1 12 6.4a4.8 4.8 0 0 1 8.5 2.9c0 6.1-8.5 11.2-8.5 11.2z"/></svg></button>`
 function showFavs() {
   $("#favn").textContent = favs.size
   document.querySelectorAll("[data-fav]").forEach((b) => b.setAttribute("aria-pressed", favs.has(b.dataset.fav)))
@@ -887,7 +889,7 @@ const card = (p) =>
           .map((k) => `<i style="background:${k[1]}"></i>`)
           .join("")}</span>`
       : ""
-  }<span class="r"><span>${esc(money(p))}</span>${p.r ? `<span>★ ${p.r[0]} <span class="mu">(${p.r[1].toLocaleString()})</span></span>` : ""}</span></a>${heart(p)}<button type="button" class="hex" data-quick="${p.id}" aria-label="Quick info: ${esc(p.n)}" title="Quick info">${badge(p)}</button></div>`
+  }${p.zn ? `<small class="mu">${p.zn} sizes</small>` : ""}<span class="r"><span>${p.pm ? "From " : ""}${esc(money(p))}</span>${p.r ? `<span>★ ${p.r[0]} <span class="mu">(${p.r[1].toLocaleString()})</span></span>` : ""}</span></a>${heart(p)}<button type="button" class="hex" data-quick="${p.id}" aria-label="Quick info: ${esc(p.n)}" title="Quick info">${badge(p)}</button></div>`
 
 // Which of the shopper's values a product meets, by number. Filled means yes.
 const ranks = (p) => {
@@ -1049,7 +1051,7 @@ const vague = (p) => {
 }
 function quick(p) {
   $("#dlg").innerHTML =
-    `<div class="dh">${photo(p.im, p.n, 250)}<div><span class="mu">${esc(p.b || maker(p.by))}</span><h2 id="dt">${esc(p.n)}</h2><b>${esc(money(p))}</b>${p.r ? ` &nbsp; ★ ${p.r[0]} from ${p.r[1].toLocaleString()} reviews` : ""}<p class="acts"><a class="cta" href="#p=${p.id}">See full details</a>${heart(p)}</p></div><button class="x" type="button" data-close aria-label="Close">×</button></div>
+    `<div class="dh">${photo(p.im, p.n, 250)}<div><span class="mu">${esc(p.b || maker(p.by))}</span><h2 id="dt">${esc(p.n)}</h2><b>${p.pm ? "From " : ""}${esc(money(p))}</b>${p.zn ? ` &nbsp; ${p.zn} sizes` : ""}${p.r ? ` &nbsp; ★ ${p.r[0]} from ${p.r[1].toLocaleString()} reviews` : ""}<p class="acts"><a class="cta" href="#p=${p.id}">See full details</a>${heart(p)}</p></div><button class="x" type="button" data-close aria-label="Close">×</button></div>
  ${timeline(p)}<div class="two"><div>${mine(p)}<h3>The company</h3>${company(p)}</div><div>${p.k ? "<h3>Colors</h3>" + colorDots(p) : ""}</div></div>`
   const d = $("#dlg")
   if (!d.open) d.showModal()
@@ -1471,6 +1473,11 @@ const cert = (c) =>
   `<div class="cert"><b>${esc(c.label)}</b>${asOf(c) ? ", " + esc(asOf(c)) : ""}<p>${esc(covers(c))} Certifier: ${esc(c.certifier)}.</p>${isLink(c.evidence_link) ? `<p><a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">See the certifier’s listing</a></p>` : ""}</div>`
 const buy = (s) =>
   `<a class="cta" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${s.seller_type === "amazon" ? "Buy on Amazon" : s.seller_type === "brand" ? "Buy from the brand" : `Buy at ${esc(s.seller)}`}</a>`
+// Other sizes of the same item, each with its own page.
+const sizeChoice = (p) =>
+  p.sizes
+    ? `<h2>Size</h2><div class="pills sizes">${p.sizes.map((s) => `<a href="#p=${s.id}"${s.id === p.id ? ' aria-current="page"' : ""}><span>${esc(s.label)}${s.price == null ? "" : `<span>${esc(money({ p: s.price, u: s.currency }))}</span>`}</span></a>`).join("")}</div>`
+    : ""
 // Left out when another line already says it.
 const repeats = (k, d) =>
   (k === "clothing_size" || k === "shoe_size" ? plainText(d[k]) === plainText(d.sizes_available) : false) ||
@@ -1479,12 +1486,11 @@ const repeats = (k, d) =>
   (k === "size" && plainText(d.size) === plainText(d.sizes_available))
 let product = null
 async function showProduct(id) {
-  const v = byId.get(id)
-  if (!v) throw new Error("That product isn’t in the catalog")
   const r = await fetch("/api/product?id=" + encodeURIComponent(id))
   if (!r.ok) throw new Error("The preview server answered " + r.status)
   const p = await r.json()
   if (product !== id) return
+  const v = p.record ? prep(p.record) : byId.get(id)
   const keys = Object.keys(FIELDS).filter(
       (k) => p.details[k] != null && !repeats(k, p.details) && plainText(p.details[k]),
     ),
@@ -1495,8 +1501,8 @@ async function showProduct(id) {
       .slice(1, 5)
       .map((i) => photo(i, p.name, 250))
       .join("")}</div></div>
- <div><span class="mu">${esc(p.brand ? p.brand + (p.soldBy ? `, sold by ${p.soldBy}` : "") : maker(p.soldBy))}</span><h1 tabindex="-1">${esc(p.name)}</h1><p class="price">${esc(money(v))}</p><p class="sub">${p.date && p.price != null ? `Price checked on ${esc(new Date(p.date).toLocaleDateString("en-US", { dateStyle: "long" }))}.` : ""}${v.r ? ` Rated ${v.r[0]} out of 5 from ${v.r[1].toLocaleString()} customer ratings.` : ""}${p.available === false ? " Out of stock when checked." : ""}</p>
- <p class="acts">${(p.shops || []).map(buy).join("")}${heart(v)}</p>${colorDots(v)}
+ <div><span class="mu">${esc(p.brand ? p.brand + (p.soldBy ? `, sold by ${p.soldBy}` : "") : maker(p.soldBy))}</span><h1 tabindex="-1">${esc(p.name)}</h1><p class="price">${esc(money({ p: p.price, u: p.currency }))}</p><p class="sub">${p.date && p.price != null ? `Price checked on ${esc(new Date(p.date).toLocaleDateString("en-US", { dateStyle: "long" }))}.` : ""}${v.r ? ` Rated ${v.r[0]} out of 5 from ${v.r[1].toLocaleString()} customer ratings.` : ""}${p.available === false ? " Out of stock when checked." : ""}</p>
+ ${sizeChoice(p)}<p class="acts">${(p.shops || []).map(buy).join("")}${heart(v)}</p>${colorDots(v)}
  ${mine(v)}<h2>The company</h2>${company(v)}</div></div></div>
  <div class="in">${timeline(v)}</div>
  <div class="in two"><div><h2>Certificates</h2>${certs.map(cert).join("") || '<p class="sub">We haven’t matched this product or brand to a certification list yet.</p>'}${maybe.length ? `<h2>Possible certifications, not confirmed</h2><p class="sub">These matched on part of a name, so check before you rely on them.</p>${maybe.map((c) => `<p>${esc(c.certification)}, certifier: ${esc(c.certifier)}. ${c.close_name ? `The certifier lists “${esc(c.certified_product)}”, which may not be this exact product.` : "Matched by brand name only, so this could be a different company."}${c.private_only ? " Only you can see this one." : ""}${isLink(c.evidence_link) ? ` <a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>` : ""}</p>`).join("")}` : ""}${vague(v)}</div>
@@ -1566,7 +1572,18 @@ fetch("/api/products")
   .then((j) => {
     P = j.map(prep)
     allCats = uniq(P.map((p) => p.c)).sort((a, b) => (a === "Other") - (b === "Other") || a.localeCompare(b))
-    byId = new Map(P.map((p) => [p.id, p]))
+    byId = new Map(P.flatMap((p) => [p.id, ...(p.z || [])].map((id) => [id, p])))
+    for (const id of [...favs]) {
+      // A favorite saved as one size now belongs to the product that lists all of them.
+      const to = byId.get(id)?.id
+      if (!to || to === id) continue
+      favs.delete(id)
+      favs.add(to)
+      FAVORITES.items = FAVORITES.items
+        .map((i) => (i.product_id === id ? { ...i, product_id: to } : i))
+        .filter((i, at, all) => all.findIndex((x) => x.product_id === i.product_id) === at)
+    }
+    showFavs()
     LV = Object.fromEntries(
       Object.keys(GOAL).map((g) => [
         g,
