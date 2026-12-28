@@ -34,4 +34,14 @@ The connection to Supabase is encrypted. To also check the server's certificate,
 - A company's certificate never counts as the product's. A certificate for one named product only shows on that product.
 - Favorites, profile rules and quiz answers are saved in the browser on this computer, nowhere else.
 
+## Files for the public site
+
+`node build-catalog.mjs --out ../public/catalog` writes the catalog as plain files, so the public site needs no database login:
+
+- `list.json`: one short record per product, for the shop page and its filters.
+- `p/<first 3 characters of the id>.json`: the full products whose ids start that way.
+- `info.json`: when it was built, how many products, and whether it is private.
+
+Only products with `show_on_site` set to true are written. If the database view doesn't have that column, nothing is written. `--private` includes unapproved products, for a copy behind a sign-in. The certificate lists visitors may see are named in `SHOWN` at the top of the script. Git ignores `public/catalog`.
+
 This repository is public, so never commit catalog data or logins here.

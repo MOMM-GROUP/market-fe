@@ -1,0 +1,58 @@
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { test } from "node:test"
+import { publicCatalog, write } from "./build-catalog.mjs"
+
+const product = (uid, more) => ({ product_uid: uid, source: uid.split(":")[0], brand: "Acme", name: "Soap", source_url: `https://${uid.split(":")[0]}/soap`, price: 5, currency: "USD", ...more })
+const raw = {
+  origin: "test",
+  products: [
+    product("acme.com:1", { show_on_site: true, image_urls: ["https://acme.com/1.jpg"] }),
+    product("acme.com:2", { show_on_site: false }),
+    product("acme.com:3", { show_on_site: true, sold_for_other_maker: true, maker: "Other" }),
+    product("sustaimarket.com:4", { brand: "Third", show_on_site: true, image_urls: ["https://sustaimarket.com/4.jpg"] }),
+  ],
+  details: [{ product_uid: "acme.com:1", field: "ingredients", value: "Olive oil" }, { product_uid: "acme.com:1", field: "internal_note", value: "x" }],
+  certifications: ["B Corp", "COSMOS", "USDA Organic"].map((certification) => ({ site: "acme.com", certification, certifier: "C", scope: "company" })),
+  nameMatches: [{ site: "acme.com", brand: "Acme", certification: "COSMOS", certifier: "C", private_only: true }],
+}
+const all = (c) => [...c.groups.values()].flatMap((g) => Object.values(g))
+
+test("only approved products are written, unless the copy is private", () => {
+  assert.equal(publicCatalog(raw).info.products, 3)
+  const copy = publicCatalog(raw, { includeUnapproved: true })
+  assert.equal(copy.info.products, 4)
+  assert.equal(copy.info.private, true)
+})
+
+test("private lists, name-only matches, internal fields and sources stay out", () => {
+  const c = publicCatalog(raw)
+  const text = JSON.stringify([c.list, all(c)])
+  assert.doesNotMatch(text, /COSMOS|internal_note|sustaimarket|product_uid|possibleMatches|"uid"|"from"|acme\.com:1/)
+  const own = all(c).find((p) => p.brand === "Acme")
+  assert.deepEqual(own.certifications.map((x) => x.certification), ["B Corp", "USDA Organic"])
+  assert.deepEqual(all(c).find((p) => p.brand === "Other").certifications, [])
+  const closing = all(c).find((p) => p.brand === "Third")
+  assert.deepEqual([closing.url, closing.images, closing.noShopLink], [null, [], true])
+})
+
+test("a product's file can be found from its id", () => {
+  const c = publicCatalog(raw)
+  for (const { id } of c.list) assert.equal(c.groups.get(id.slice(0, 3))[id].id, id)
+})
+
+test("stops before writing a name visitors must not see, and keeps other people's files", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "catalog-"))
+  const bad = structuredClone(raw)
+  bad.details[0].value = "From Sustaimarket"
+  assert.throws(() => write(publicCatalog(bad), dir), /must not see/)
+  assert.deepEqual(fs.readdirSync(dir), [])
+  write(publicCatalog(raw), dir)
+  assert.ok(fs.existsSync(path.join(dir, "list.json")))
+  const other = fs.mkdtempSync(path.join(os.tmpdir(), "other-"))
+  fs.writeFileSync(path.join(other, "keep.txt"), "x")
+  assert.throws(() => write(publicCatalog(raw), other), /other files/)
+  assert.ok(fs.existsSync(path.join(other, "keep.txt")))
+})

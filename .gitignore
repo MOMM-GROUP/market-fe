@@ -37,3 +37,6 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# catalog files made by local-preview/build-catalog.mjs (this repository is public)
+/public/catalog/
