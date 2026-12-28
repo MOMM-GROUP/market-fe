@@ -39,6 +39,7 @@ async function fromSupabase(connectionString) {
     const who = (await db.query("select current_user as name")).rows[0].name
     if (who !== "preview_reader") throw new Error(`Refusing to run as "${who}". Use the preview_reader login.`)
     const products = []
+    const details = []
     for (let last = ""; ; ) {
       const { rows } = await db.query(
         // "*" so that newer columns, such as maker, are used once the view has them.
@@ -46,16 +47,17 @@ async function fromSupabase(connectionString) {
         [last, PAGE],
       )
       products.push(...rows)
+      if (rows.length) {
+        // Read in parts, because one query for every product would run into the login's time limit.
+        const part = await db.query(
+          "select product_uid, field, value from catalog.preview_product_details where product_uid > $1 and product_uid <= $2 and field = any($3) order by product_uid, field",
+          [last, rows.at(-1).product_uid, [...DETAIL_FIELDS]],
+        )
+        for (const row of part.rows) details.push(row)
+      }
       if (rows.length < PAGE) break
       last = rows.at(-1).product_uid
     }
-    const details = (
-      await db.query(
-        // Only the fields the preview uses, so starting takes less time.
-        "select product_uid, field, value from catalog.preview_product_details where field = any($1) order by product_uid, field",
-        [[...DETAIL_FIELDS]],
-      )
-    ).rows
     const certifications = (
       await db.query(
         `select site, certification, certifier, data_as_of, evidence_link, scope, certified_product
