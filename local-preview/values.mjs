@@ -123,13 +123,25 @@ const IN_NAME = [
   ...["vegan", "vegetarian"].map((w) => [w, new RegExp(`(?<!\\b(?:non|not)[- ])\\b${w}\\b(?! (?:v?caps|capsule|softgel|leather|collagen|keratin|silk|suede|down)s?)`, "i")]),
 ]
 export const nameClaims = (name) => IN_NAME.filter(([, re]) => re.test(name || "")).map(([claim]) => claim)
-// A listing that names one of these in its ingredients isn't counted as vegan, whatever else it says.
-const FROM_ANIMALS = /\b(beeswax|cera alba|honey|lanolin|carmine|cochineal|gelatin|tallow)\b(?! (?:free|alternative|substitute))/i
+// A listing that names one of these isn't counted as vegan, or as vegetarian for the first group, whatever else it says.
+const NOT_IF = " (?:free|alternative|substitute|booster|boosting)"
+const KILLED = "snail|fish oil|krill|cod liver|gelatin|tallow|carmine|cochineal|(?:hydrolyzed|marine|bovine) collagen"
+const TAKEN = "beeswax|cera alba|lanolin|propolis|royal jelly|bee pollen|goat'?s? milk|(?<!(?:steel|glass|rock|on|for) )wool"
+const names = (words) => new RegExp(`(?<!(?:vegan|vegetarian|no|without|not|faux) )\\b(?:${words})\\b(?!${NOT_IF})`, "i")
+const FROM_KILLED = names(KILLED)
+const ANIMAL_IN_LIST = names(`${KILLED}|${TAKEN}|honey|(?<!lime )pearl`)
+// In a name, honey and pearl are usually a shade, scent or flavor, so they need more to go on.
+const ANIMAL_IN_NAME = names(`${KILLED}|${TAKEN}|(?:manuka|raw) honey|pearl (?:powder|extract)|collagen with (?:black )?pearl`)
+function trueClaims(claims, name, ingredients) {
+  const animal = ANIMAL_IN_LIST.test(ingredients) || ANIMAL_IN_NAME.test(name)
+  const killed = FROM_KILLED.test(ingredients) || FROM_KILLED.test(name)
+  return claims.filter((c) => !(c === "vegan" && animal) && !(c === "vegetarian" && killed))
+}
 
 export function valuesRecord(p) {
   const d = p.details
-  const claims = [...new Set([...(d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c)), ...nameClaims(p.name)])]
-    .filter((c) => c !== "vegan" || !FROM_ANIMALS.test(text(d.ingredients)))
+  const stated = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
+  const claims = trueClaims([...new Set([...stated, ...nameClaims(p.name)])], p.name || "", text(d.ingredients))
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
     p: p.price, u: p.price == null ? null : p.currency,

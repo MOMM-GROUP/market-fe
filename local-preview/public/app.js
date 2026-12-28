@@ -609,7 +609,9 @@ function drawSide() {
   const after = (n) =>
     n === "Ingredients to avoid" && (S.avoid || some((p) => p.i))
       ? `<label class="f">Something else<input type="text" id="avoid" value="${esc(S.avoid)}" placeholder="coconut, limonene"></label>`
-      : ""
+      : n === "People and animals" && some((p) => p.gl.vegetarian)
+        ? '<p class="mu sm hint">Vegan and vegetarian go by the brand’s or seller’s word. Most of these listings don’t give ingredients we can check.</p>'
+        : ""
   $("#side").innerHTML =
     `<div class="my"><label class="ck"><input type="checkbox" id="on"${S.on ? " checked" : ""}><b>Filter by my values</b></label><label class="ck"><input type="checkbox" id="all"${S.all ? " checked" : ""}>Must match every value</label><label class="ck"><input type="checkbox" id="fav"${S.fav ? " checked" : ""}>Only my favorites</label>${RULES.length ? `<label class="ck"><input type="checkbox" id="prof"${S.prof ? " checked" : ""}>Use my profile rules</label>` : ""}<a class="sm" href="#profile">${RULES.length ? "Change my profile" : "Rules for one category, like gluten free only in food"}</a></div>
  <label class="f">Search<input type="text" id="q" value="${esc(S.q)}" placeholder="toothbrush, towel, brand"></label>` +

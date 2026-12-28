@@ -138,6 +138,19 @@ test("reads claims in the name only when they cover the whole product", () => {
   assert.equal(valuesRecord(p).s, undefined)
 })
 
+test("a product that names an animal ingredient is never counted as vegan", () => {
+  const claims = (name, claim = "vegan", ingredients) => valuesRecord({ ...get(uid), name, details: { claims: [claim], ingredients } }).s
+  for (const name of [
+    "Snail Cream", "Snail Gel", "Snail Gel Facial Serum", "Aloe Lips with Beeswax",
+    "Women's Multivitamin 40+ & Omega-3 Fish Oil", "Laundry Detergent & XL Wool Dryer Balls",
+    "Hydrolyzed Collagen", "Pro Collagen with Black Pearl",
+  ]) assert.equal(claims(name), undefined, name)
+  assert.equal(claims("Omega-3 Fish Oil", "vegetarian"), undefined)
+  assert.deepEqual(claims("Beeswax Balm", "vegetarian"), ["vegetarian"])
+  for (const name of ["Lip Tint - Honey", "Eyeshadow - Pearl", "Collagen Booster Serum", "Milk Makeup Primer", "Vegan Beeswax Alternative", "Steel Wool Pads", "Detergent, Gentle on Wool"])
+    assert.deepEqual(claims(name), ["vegan"], name)
+})
+
 test("reads category details from collected fields first, then the name", () => {
   const read = (category, name, details = {}) => facets({ category, name, details })
   assert.deepEqual(read("Clothing", "Tee", { size: ["S", "xxl", "90 Count"] }).clothing_size, ["S", "2XL"])
