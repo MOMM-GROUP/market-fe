@@ -40,7 +40,7 @@ const investmentHighlights = [
   {
     title: "First-Mover Advantage",
     value: "Unique",
-    description: "Only platform combining verification + AI + marketplace + community ownership",
+    description: "Only platform combining verification + values matching + marketplace + community ownership",
     icon: Crown,
     color: "#EC4899",
   },
@@ -62,7 +62,6 @@ const marketMetrics = {
     details: [
       "Sustainable products market: $150B (2024)",
       "E-commerce verification: $8B (2024)",
-      "AI personalization: $12B (2024)",
       "Growing 20% annually through 2030",
     ],
   },

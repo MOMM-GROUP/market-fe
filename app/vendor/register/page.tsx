@@ -32,43 +32,27 @@ export default function VendorRegisterPage() {
     setError("")
 
     try {
-      // Register user
-      const { data: authData, error: authError } = await supabase.auth.signUp({
+      // The database creates the profile and vendor records from these details when the account is made.
+      const [firstName, ...rest] = formData.businessName.trim().split(/\s+/)
+      const { error } = await supabase.auth.signUp({
         email: formData.email,
         password: formData.password,
         options: {
           emailRedirectTo: process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL || `${window.location.origin}/vendor`,
+          data: {
+            role: "vendor",
+            first_name: firstName,
+            last_name: rest.join(" "),
+            business_name: formData.businessName.trim(),
+            business_description: formData.description.trim(),
+            business_phone: formData.contactPhone.trim(),
+            business_address: formData.address.trim(),
+          },
         },
       })
+      if (error) throw error
 
-      if (authError) throw authError
-
-      if (authData.user) {
-        // Create vendor profile
-        const { error: profileError } = await supabase.from("profiles").insert({
-          id: authData.user.id,
-          role: "vendor",
-          first_name: formData.businessName.split(" ")[0],
-          last_name: formData.businessName.split(" ").slice(1).join(" ") || "",
-        })
-
-        if (profileError) throw profileError
-
-        // Create vendor record
-        const { error: vendorError } = await supabase.from("vendors").insert({
-          id: authData.user.id,
-          business_name: formData.businessName,
-          description: formData.description,
-          contact_phone: formData.contactPhone,
-          address: formData.address,
-          is_verified: false,
-          is_active: true,
-        })
-
-        if (vendorError) throw vendorError
-
-        router.push("/auth/register-success")
-      }
+      router.push("/auth/register-success")
     } catch (error: any) {
       setError(error.message)
     } finally {
