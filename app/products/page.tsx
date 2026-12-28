@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Search, Grid, List, Heart, Star } from "lucide-react"
+import { Search, Grid, List, Heart } from "lucide-react"
 import Image from "next/image"
 import { useState, useEffect } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
@@ -635,14 +635,6 @@ function ProductCard({ product, viewMode = "grid" }: { product: Product; viewMod
             {hasDiscount && (
               <span className="text-sm text-muted-foreground line-through">${product.compare_at_price}</span>
             )}
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="flex">
-              {[...Array(5)].map((_, i) => (
-                <Star key={i} className="h-3 w-3 fill-primary text-primary" />
-              ))}
-            </div>
-            <span className="text-xs text-muted-foreground">(4.8)</span>
           </div>
           <Button className="w-full bg-transparent" size="sm" variant="outline">
             View Details

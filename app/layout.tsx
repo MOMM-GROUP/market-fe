@@ -25,10 +25,9 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "MOMM - Ethical Marketplace Where Your Purchases Work For You",
+  title: "MOMM - Shop your values",
   description:
-    "Revolutionary multi-vendor marketplace connecting conscious consumers with verified ethical brands. Track boycotts, verify claims, earn profit sharing, and vote with your dollar. Stop funding billionaires, start funding yourself.",
-  generator: "v0.app",
+    "Find products by materials, ingredients, how workers are treated and who owns the company, and see what is behind each claim.",
 }
 
 // --- SERVER-SIDE DATA FETCHING FUNCTION ---
