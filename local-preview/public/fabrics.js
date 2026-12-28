@@ -4,6 +4,7 @@ export const FABRICS = {
   Cotton: ["cotton"],
   Linen: ["linen", "flax"],
   Hemp: ["hemp"],
+  Bamboo: ["bamboo"],
   Wool: ["wool", "merino", "alpaca", "mohair", "angora"],
   Cashmere: ["cashmere"],
   Silk: ["silk"],
