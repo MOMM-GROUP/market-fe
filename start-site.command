@@ -2,6 +2,8 @@
 # Opens the private copy of the site on this Mac. Double-click it in Finder, or run it in Terminal.
 # It is safe to run again while the site is already open.
 cd "$(dirname "$0")" || exit 1
+command -v node >/dev/null || { [ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh"; }
+command -v node >/dev/null || { echo "Node.js is not installed."; exit 1; }
 PORT=4400
 URL="http://127.0.0.1:$PORT"
 running() { curl -s -m 5 "$URL/catalog/info.json" | grep -q '"products"'; }
