@@ -54,16 +54,21 @@ const FIBERS = [
   ["wood", /\bwood(?!.*pulp)|timber/], ["steel", /stainless/], ["glass", /\bglass/],
   ["plastic", /plastic(?![- ]free)|polypropylene|\btpe\b|\bpet\b/],
 ]
-// "Only made of cotton" needs every stated percentage to be 100, and no other material named anywhere.
-export function onlyMaterial(materials, percentages) {
-  const shares = list(percentages).flatMap((s) => [...s.matchAll(/(\d+(?:\.\d+)?)\s*%/g)].map((m) => Number(m[1])))
-  if (!shares.length || shares.some((n) => n !== 100)) return null
-  const all = `${text(percentages)} ; ${text(materials)}`
+const stated = (materials, percentages) =>
+  `${text(percentages)} ; ${text(materials)}`
     .toLowerCase()
-    .replace(/packaging:.*|free (?:of|from)[^.;\n]*|(silicone|plastic|latex)[- ]free/g, "")
-  const named = FIBERS.filter(([, re]) => re.test(all)).map(([k]) => k)
-  return named.length === 1 ? named[0] : null
+    .replace(/packaging:.*|free (?:of|from)[^.;\n]*|(silicone|plastic|latex|polyester|nylon)[- ]free/g, "")
+const fibers = (s) => FIBERS.filter(([, re]) => re.test(s)).map(([k]) => k)
+// Everything a product is made of, or null unless the percentages cover all of it and no other material is named.
+export function madeOf(materials, percentages) {
+  const parts = list(percentages).flatMap((s) => s.toLowerCase().split(/[,;/|&+]/)).filter((s) => /\d\s*%/.test(s))
+  const total = parts.reduce((n, s) => n + Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]), 0)
+  if (total < 99 || parts.some((s) => fibers(s).length !== 1)) return null
+  const known = new Set(parts.flatMap(fibers))
+  return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
 }
+const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane/
+export const hasSynthetic = (materials, percentages) => SYNTHETIC.test(stated(materials, percentages))
 
 // These are about one product, so a company-wide record never counts for them.
 const PRODUCT_CERTIFICATES = [["epa", /^EPA Safer Choice/i], ["nsfsport", /^NSF Certified for Sport/i]]
@@ -107,9 +112,10 @@ export function valuesRecord(p) {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
     p: p.price, u: p.price == null ? null : p.currency,
     e: evidence(p), s: claims,
-    k: colors(p.name, d.color), o: onlyMaterial(d.materials, d.material_percentages), r: rating(d.rating),
+    k: colors(p.name, d.color), o: madeOf(d.materials, d.material_percentages), r: rating(d.rating),
     w: d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
+    sy: hasSynthetic(d.materials, d.material_percentages) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
   // Empty values are left out: most products have few details, and the list is long.

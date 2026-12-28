@@ -18,9 +18,8 @@ const why = (l, g) =>
   `<button type="button" class="why" data-lv="${l}"${g ? ` data-goal="${g}"` : ""} aria-label="${LEVEL[l][0]}. What does this mean?" aria-expanded="false">${mark(l)}</button>`
 // Everything shows until the shopper picks a value.
 const DEF = () => ({
-  areas: [],
-  stages: STAGES.map((s) => s[0]),
-  cells: null,
+  vals: [], // most important first
+  cells: [], // map pieces picked by hand
   proof: 1,
   on: false,
   all: false,
@@ -28,20 +27,21 @@ const DEF = () => ({
   goals: [],
   labels: [],
   colors: [],
-  season: "",
-  only: "",
+  season: [],
+  only: [],
   lv: 0,
   co: false,
-  cat: "",
+  cat: [],
   cur: "USD",
   min: "",
   max: "",
   rate: "",
-  made: "",
+  made: [],
   avoid: "",
-  brand: "",
+  brand: [],
   q: "",
-  type: "",
+  type: [],
+  prof: true,
   facets: {},
   dims: {},
   shops: [],
@@ -59,25 +59,26 @@ let S = DEF(),
 const fix = (s) => ({
   ...DEF(),
   ...s,
+  vals: (s.vals || []).filter((k) => VALUE[k]).slice(0, MOST),
   goals: (s.goals || []).filter((k) => GOAL[k]),
   labels: (s.labels || []).filter((k) => CERTS.includes(k)),
   colors: (s.colors || []).filter((k) => COLORS[k]),
   facets: Object.fromEntries(Object.entries(s.facets || {}).filter(([k, v]) => FACET[k] && v.length)),
   shops: (s.shops || []).filter((k) => SHOPS[k]),
 })
-const KEY = "momm-values-v1"
+const KEY = "momm-values-v2"
 try {
   const o = JSON.parse(localStorage.getItem(KEY))
   if (o) S = fix({ ...S, ...o })
 } catch (e) {}
-// The picked map pieces, and the areas they belong to. Worked out once per change, not per product.
-let picked = new Set(),
-  areas = []
-const cells = () => picked,
-  wanted = () => areas
+// Map pieces filled in by the ranked values, each with the best rank behind it. Worked out once per change.
+let filled = {},
+  mapAreas = 0
+const asks = () => S.vals.length + mapAreas
 function pick() {
-  picked = new Set(S.cells || S.areas.flatMap((a) => S.stages.map((s) => cell(s, a))))
-  areas = uniq([...picked].map((c) => c.split("-")[1]))
+  filled = {}
+  S.vals.forEach((k, i) => VALUE[k].cells.forEach((c) => (filled[c] ??= i)))
+  mapAreas = uniq(S.cells.map((c) => c.split("-")[1])).length
   words = S.q.toLowerCase().split(/\s+/).filter(Boolean)
 }
 let words = []
@@ -148,23 +149,42 @@ function prep(p) {
   p.cn = (p.k || []).map((k) => colorName(k[1]))
   p.gl = {}
   for (const e of p.ev) for (const g of USES[e.k] || []) p.gl[g] = Math.max(p.gl[g] || 0, e.lv)
+  // Each value: how well it is backed up, or -1 when the listing says otherwise. Missing means not known.
+  p.v = {}
+  for (const v of Object.values(VALUE)) {
+    const l = Math.max(0, ...(v.of || []).map((g) => p.gl[g] || 0)) || own(p, v.k)
+    if (!l) continue
+    p.v[v.k] = l
+    if (l > 0) for (const c of v.cells) p.g2[c] = Math.max(p.g2[c] || 0, l)
+  }
   return p
 }
+function own(p, k) {
+  if (k === "usa") return p.w ? (p.w === "United States" ? 1 : -1) : 0
+  if (k === "cotton") return p.o ? (p.o.join() === "cotton" ? 1 : -1) : p.sy ? -1 : 0
+  if (k === "natural") return p.o?.every((m) => NATURAL.includes(m)) ? 1 : p.sy ? -1 : 0
+  return 0
+}
+const has = (p, k) => (p.v[k] || 0) >= S.proof
 
 // ---- filters
 function hit(p) {
-  const cs = cells(),
-    a = new Set()
-  for (const c in p.g2) if (cs.has(c) && p.g2[c] >= S.proof) a.add(c.split("-")[1])
+  const a = new Set()
+  for (const c of S.cells) if (p.g2[c] >= S.proof) a.add(c.split("-")[1])
   return a
 }
 function test(p, skip) {
   if (!words.every((w) => p.low.includes(w))) return 0
   if (S.fav && !favs.has(p.id)) return 0
-  if ((S.cat && p.c !== S.cat) || (S.brand && p.b !== S.brand) || (S.made && p.w !== S.made)) return 0
-  if (S.type && p.t !== S.type) return 0
+  if (S.cat.length && !S.cat.includes(p.c)) return 0
+  if (S.brand.length && !S.brand.includes(p.b)) return 0
+  if (skip !== "made" && S.made.length && !S.made.includes(p.w)) return 0
+  if (skip !== "type" && S.type.length && !S.type.includes(p.t)) return 0
+  if (skip !== "rules" && S.prof && !S.fav && breaks(p)) return 0
   for (const k in S.facets) {
     if (skip === "facet:" + k) continue
+    // With several categories picked, shoe sizes only narrow the shoes.
+    if (FACET[k].cats && !FACET[k].cats.includes(p.c)) continue
     // "facet" keeps products that don't state the detail, to count them.
     if (!p.f[k] ? skip !== "facet" : !p.f[k].some((v) => S.facets[k].includes(v))) return 0
   }
@@ -201,23 +221,26 @@ function test(p, skip) {
   if (skip !== "labels" && S.labels.length && !S.labels.some((k) => p.e.includes(k))) return 0
   if (skip !== "colors" && S.colors.length && !p.cn.some((c) => S.colors.includes(c)))
     return skip === "color" && !p.k ? 1 : 0
-  if (S.season && !(p.k && p.k.some((k) => suits(k[1], S.season)))) return skip === "color" && !p.k ? 1 : 0
-  if (S.only && p.o !== S.only) return skip === "only" && !p.o ? 1 : 0
-  if (S.on && S.areas.length) {
-    p.hs = hit(p)
-    const w = wanted()
-    if (w.length && (S.all ? p.hs.size < w.length : !p.hs.size)) return 0
-  } else p.hs = new Set()
+  if (S.season.length && !p.k?.some((k) => S.season.some((s) => suits(k[1], s))))
+    return skip === "color" && !p.k ? 1 : 0
+  if (S.only.length && skip !== "only" && !p.o?.every((m) => S.only.includes(m)))
+    return skip === "material" && !p.o ? 1 : 0
+  if (S.on && asks()) {
+    const n = S.vals.filter((k) => has(p, k)).length + hit(p).size
+    if (S.all ? n < asks() : !n) return 0
+  }
   return 1
 }
 // A new brand launched or was founded in the last two years, by its own stated date.
 const now = new Date()
 const isNew = (p) => p.y != null && p.y > now.getFullYear() + now.getMonth() / 12 - 2
+// A higher value always wins: meeting number 1 alone beats meeting 2 to 5 together. Hand-picked map pieces come last.
+const rank = (p) => S.vals.reduce((n, k, i) => n + (has(p, k) ? 2 ** (MOST - i) : 0), hit(p).size ? 1 : 0)
 const score = (p) => {
-  const cs = cells()
   let t = 0
-  for (const c in p.g2) if (cs.has(c) && p.g2[c] >= S.proof) t += p.g2[c] * p.g2[c] * 0.6
-  return p.hs.size * 10 + Math.min(t, 9) + (p.r && p.r[1] > 19 ? p.r[0] / 2 : 0)
+  for (const k of S.vals) t += p.v[k] === -1 ? -6 : has(p, k) ? p.v[k] : 0
+  for (const c of S.cells) if ((p.g2[c] || 0) >= S.proof) t += p.g2[c]
+  return t + (p.r && p.r[1] > 19 ? p.r[0] / 2 : 0)
 }
 const money = (p) => {
   if (p.p == null) return "Price not listed"
@@ -242,10 +265,8 @@ function wheel(g, stages) {
 const R0 = 26,
   RW = 30
 function drawMap() {
-  const cs = cells(),
-    n = {}
+  const n = {}
   for (const p of P) for (const c in p.g2) if (p.g2[c] >= S.proof) n[c] = (n[c] || 0) + 1
-  const mx = Math.log(1 + Math.max(1, ...Object.values(n)))
   // Striped pieces have no data behind them, so they don't read as a poor score.
   const stripes = (id, base) =>
     `<pattern id="${id}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="${base}"/><path d="M0 0V8" stroke="light-dark(#b9c5d2,#4d617c)" stroke-width="2.5"/></pattern>`
@@ -253,15 +274,16 @@ function drawMap() {
   AREAS.forEach(([a, an], k) => {
     STAGES.forEach(([s, sn], i) => {
       const c = cell(s, a),
-        on = cs.has(c),
+        on = c in filled || S.cells.includes(c),
+        deep = c in filled ? 100 - filled[c] * 15 : 30,
         q = n[c] || 0
-      h += `<polygon class="c" tabindex="0" role="button" aria-pressed="${on}" data-c="${c}" points="${poly(R0 + i * RW, R0 + (i + 1) * RW, k)}" fill="${P.length && !q ? `url(#none${on ? "-on" : ""})` : on ? `color-mix(in oklab,#12a594 ${Math.round(35 + (65 * Math.log(1 + q)) / mx)}%,light-dark(#fff,#0f2f33))` : "light-dark(#fff,#26354c)"}" aria-label="${sn}, ${an}: ${q ? q + " products" : "no data yet"}"/>`
+      h += `<polygon class="c" tabindex="0" role="button" aria-pressed="${on}" data-c="${c}" points="${poly(R0 + i * RW, R0 + (i + 1) * RW, k)}" fill="${P.length && !q ? `url(#none${on ? "-on" : ""})` : on ? `color-mix(in oklab,#12a594 ${deep}%,light-dark(#fff,#0f2f33))` : "light-dark(#fff,#26354c)"}" aria-label="${sn}, ${an}: ${q ? q + " products" : "no data yet"}"/>`
     })
     const m = [(pt(1, k)[0] + pt(1, k + 1)[0]) / 2, (pt(1, k)[1] + pt(1, k + 1)[1]) / 2],
       ix = m[0] * (k % 3 ? 276 : 262),
       iy = m[1] * (k % 3 ? 262 : 262)
     const name = ["Materials", "Water", "Energy", "Waste", "People", "Ownership"][k],
-      on = S.areas.includes(a)
+      on = STAGES.some(([s]) => cell(s, a) in filled || S.cells.includes(cell(s, a)))
     h += `<g class="ar${on ? " on" : ""}" data-a="${a}" transform="translate(${ix.toFixed(0)} ${iy.toFixed(0)})">${k % 3 ? `<svg x="-24" y="-40" width="48" height="48" viewBox="0 0 100 100">${ICON[a]}</svg><text text-anchor="middle" y="28">${name}</text>` : `<svg x="-68" y="-22" width="42" height="42" viewBox="0 0 100 100">${ICON[a]}</svg><text x="-18" y="6">${name}</text>`}</g>`
   })
   STAGES.forEach(([s, sn], i) => {
@@ -275,70 +297,212 @@ function say(c) {
   const el = $("#say")
   if (!c) {
     el.innerHTML = `<b>${
-      wanted().length
-        ? wanted()
-            .map((a) => AREAS.find((x) => x[0] === a)[1])
-            .join(", ")
-        : "Nothing picked yet, so everything shows"
-    }</b><br>${picked.size ? "Darker pieces have more products behind them. " : ""}Striped pieces have no data yet.`
+      S.vals.length
+        ? "Filled in from your answers"
+        : S.cells.length
+          ? "Your picks"
+          : "Nothing picked yet, so everything shows"
+    }</b><br>${S.vals.length > 1 ? "Darker pieces are higher on your list. " : ""}Striped pieces have no data yet.`
     return
   }
   const [s, a] = c.split("-"),
     n = P.filter((p) => (p.g2[c] || 0) >= S.proof).length
-  el.innerHTML = `<b>${STAGES.find((x) => x[0] === s)[1]}, ${AREAS.find((x) => x[0] === a)[1].toLowerCase()}</b><br>${n ? n.toLocaleString() + " products have something here" : S.proof > 1 ? "No data with this much proof yet" : "No data yet"}`
+  el.innerHTML = `<b>${STAGES.find((x) => x[0] === s)[1]}, ${AREAS.find((x) => x[0] === a)[1].toLowerCase()}</b><br>${n ? n.toLocaleString() + " products have something here" : S.proof > 1 ? "No data with this much proof yet" : "No data yet"}${
+    c in filled
+      ? `<br>From your answers: ${S.vals
+          .filter((k) => VALUE[k].cells.includes(c))
+          .map((k) => esc(VALUE[k].n))
+          .join(", ")}`
+      : ""
+  }`
 }
+// Pieces that come from the quiz stay until the answer changes, so taps only add or remove the others.
 function toggleArea(a) {
-  S.areas = S.areas.includes(a) ? S.areas.filter((x) => x !== a) : [...S.areas, a]
-  S.cells = null
+  const mine = STAGES.map(([s]) => cell(s, a)).filter((c) => !(c in filled)),
+    all = mine.every((c) => S.cells.includes(c))
+  S.cells = S.cells.filter((c) => !mine.includes(c)).concat(all ? [] : mine)
   S.on = true
   draw()
 }
 function toggleCell(c) {
-  const cs = cells()
-  cs.has(c) ? cs.delete(c) : cs.add(c)
-  S.cells = [...cs]
-  S.areas = uniq(S.cells.map((x) => x.split("-")[1]))
+  if (c in filled) return
+  tog("cells", c)
   S.on = true
   draw()
 }
 
 // ---- quiz
 const pill = (on, d, h) => `<button type="button" aria-pressed="${on}" ${d}>${h}</button>`
-const swatch = (s) =>
-  s
-    ? `<div class="sw" aria-hidden="true">${SEASON[s].map((h) => `<i style="background:${h}"></i>`).join("")}</div>`
-    : ""
+const swatch = (l) =>
+  l
+    .map(
+      (s) =>
+        `<div class="sw" aria-hidden="true">${SEASON[s].map((h) => `<i style="background:${h}"></i>`).join("")}</div>`,
+    )
+    .join("")
+// A list that adds one more each time, with what is picked so far under it.
+const adder = (k, id, name, all, none) =>
+  `<label class="f">${name}<select id="${id}" data-add="${k}">${opts(
+    all.filter((x) => !S[k].includes(x)),
+    "",
+    S[k].length ? "Add another" : none,
+  )}</select></label>${S[k].length ? `<div class="chips">${S[k].map((v) => `<button type="button" class="chip" data-x="${k}" data-v="${esc(v)}">${esc(v)} <span aria-label="remove">×</span></button>`).join("")}</div>` : ""}`
 const opts = (a, v, none) =>
   `<option value="">${none}</option>` + a.map((x) => `<option${x === v ? " selected" : ""}>${esc(x)}</option>`).join("")
 function drawQuiz() {
+  const n = S.vals.length,
+    known = (k) => P.filter((p) => has(p, k)).length,
+    name = (k) => `<b>${esc(VALUE[k].n)}</b>`
   const steps = [
     () =>
-      `<legend>What do you care about most?</legend><p class="mu">Pick as many as you like.</p><div class="pills">${AREAS.map(([a, n]) => pill(S.areas.includes(a), `data-a="${a}"`, ICON[a] + esc(n))).join("")}</div>`,
+      `<legend>What matters most to you?</legend><p class="mu">Tap up to five, most important first.${n === MOST ? " That’s five. Take one off to swap it." : ""} Something that only matters in one place, like gluten free food? <a href="#profile">Add it to your profile</a>.</p>${VALUES.map(
+        ([t, v]) => {
+          // A value no product can meet yet is left out.
+          const show = v.filter(({ k }) => !P.length || S.vals.includes(k) || P.some((p) => p.v[k] > 0))
+          return show.length
+            ? `<h3>${t}</h3><div class="pills vs">${show
+                .map(({ k, n: t }) => {
+                  const i = S.vals.indexOf(k)
+                  return pill(
+                    i >= 0,
+                    `data-val="${k}" id="v-${k}"${i < 0 && n === MOST ? " disabled" : ""}`,
+                    (i >= 0 ? `<i>${i + 1}</i>` : "") + esc(t),
+                  )
+                })
+                .join("")}</div>`
+            : ""
+        },
+      ).join("")}`,
     () =>
-      `<legend>Which parts of a product’s life matter?</legend><p class="mu">All six are on to start.</p><div class="pills">${STAGES.map(([s, n]) => pill(S.stages.includes(s), `data-s="${s}"`, (ICON[s] || "") + esc(n))).join("")}</div>`,
+      n
+        ? `<legend>If you can’t have it all, what wins?</legend><p class="mu">Put the one you’d give up last at the top.</p><ol class="order">${S.vals
+            .map(
+              (k, i) =>
+                `<li><i>${i + 1}</i><span>${esc(VALUE[k].n)}<span>${known(k).toLocaleString()} ${known(k) === 1 ? "product" : "products"} so far</span></span><button type="button" data-move="${k}" data-by="-1" aria-label="Move ${esc(VALUE[k].n)} up"${i ? "" : " disabled"}>↑</button><button type="button" data-move="${k}" data-by="1" aria-label="Move ${esc(VALUE[k].n)} down"${i < n - 1 ? "" : " disabled"}>↓</button></li>`,
+            )
+            .join(
+              "",
+            )}</ol>${n > 1 ? `<p class="so">So you’d buy something that meets ${name(S.vals[0])} even if it misses ${n > 2 ? "everything else on your list" : name(S.vals[1])}.</p>` : ""}`
+        : `<legend>If you can’t have it all, what wins?</legend><p class="mu">Go back and pick at least two things to put in order.</p>`,
     () =>
-      `<legend>How much proof do you want?</legend><div class="pills col">${[3, 2, 1].map((l) => pill(S.proof === l, `data-l="${l}"`, mark(l) + `<span>${["", "Brand’s word is OK", "At least checked by the label", "Audited only"][l]}<span>${LEVEL[l][1]}</span></span>`)).join("")}</div>`,
+      `<legend>Is the brand’s word good enough?</legend><p class="mu">Asking for more proof shows fewer products.</p><div class="pills col">${[
+        [1, "Yes, I’ll trust the brand"],
+        [2, "Someone else should have checked"],
+        [3, "Only outside inspectors or labs"],
+      ]
+        .map(([l, t]) => pill(S.proof === l, `data-l="${l}"`, mark(l) + `<span>${t}</span>`))
+        .join("")}</div>`,
     () =>
-      `<legend>Anything it must be?</legend><p class="mu">Most of these are the brand’s own word. The filters show what has been checked.</p><div class="pills">${QUIZ_GOALS.map((g) => pill(S.goals.includes(g), `data-m="${g}"`, esc(GOAL[g].n))).join("")}</div>`,
-    () =>
-      `<legend>Your colors and fabrics</legend><div class="cols">${Object.keys(COLORS)
+      `<legend>Any colors you love?</legend><p class="mu">Skip this if you don’t mind.</p><div class="cols">${Object.keys(
+        COLORS,
+      )
         .map(
           (c) =>
             `<button type="button" data-col="${c}" aria-pressed="${S.colors.includes(c)}"><i style="background:${COLORS[c][0]}"></i>${c}</button>`,
         )
         .join(
           "",
-        )}</div><label class="f">Or my color season<select id="qs">${opts(Object.keys(SEASON), S.season, "Any season")}</select></label>${swatch(S.season)}<label class="f">Only made of<select id="qo">${opts(uniq(P.map((p) => p.o).filter(Boolean)).sort(), S.only, "Any material")}</select></label>`,
+        )}</div>${adder("season", "qs", "Or my color season", Object.keys(SEASON), "Any season")}${swatch(S.season)}`,
   ]
+  const last = steps.length - 1
+  S.step = Math.min(S.step, last)
   $("#quiz").innerHTML =
-    `<div class="dots">${steps.map((_, i) => `<button type="button" class="${i <= S.step ? "on" : ""}" data-step="${i}" aria-label="Question ${i + 1}"><i></i></button>`).join("")}</div><fieldset>${steps[S.step]()}</fieldset><div class="nav">${S.step ? '<button type="button" class="sec" data-step="' + (S.step - 1) + '">Back</button>' : '<button type="button" class="sec" data-reset>Start over</button>'}${S.step < 4 ? `<button type="button" class="pri" data-step="${S.step + 1}">Next</button>` : `<button type="button" class="pri" data-go>See ${list.length.toLocaleString()} products</button>`}</div>`
+    `<div class="dots">${steps.map((_, i) => `<button type="button" class="${i <= S.step ? "on" : ""}" data-step="${i}" aria-label="Question ${i + 1}"><i></i></button>`).join("")}</div><fieldset>${steps[S.step]()}</fieldset><div class="nav">${S.step ? '<button type="button" class="sec" data-step="' + (S.step - 1) + '">Back</button>' : '<button type="button" class="sec" data-reset>Start over</button>'}${S.step < last ? `<button type="button" class="pri" data-step="${S.step + 1}">Next</button>` : `<button type="button" class="pri" data-go>See ${list.length.toLocaleString()} products</button>`}</div>`
 }
+
+// ---- category menu under the header
+const MORE = "More"
+const menu = () => {
+  const there = MENU.map(([n, c]) => [n, c.filter((x) => allCats.includes(x))]).filter(([, c]) => c.length),
+    rest = allCats.filter((c) => !MENU.some(([, l]) => l.includes(c)))
+  return rest.length ? [...there, [MORE, rest]] : there
+}
+function drawMenu() {
+  const x = $("#cats").scrollLeft
+  $("#cats").innerHTML =
+    `<button type="button" data-cats=""${S.cat.length ? "" : ' class="on"'}>All</button>` +
+    menu()
+      .map(([n, c]) => {
+        const on = c.some((k) => S.cat.includes(k)) ? ' class="on"' : ""
+        return c.length > 1
+          ? `<button type="button"${on} data-menu="${esc(n)}" aria-expanded="false" aria-controls="catm">${esc(n)} <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>`
+          : `<button type="button"${on} data-cats="${esc(c[0])}">${esc(n)}</button>`
+      })
+      .join("")
+  $("#cats").scrollLeft = x
+}
+let menuT
+const menuBtn = () => $('#cats [aria-expanded="true"]')
+function closeMenu() {
+  clearTimeout(menuT)
+  menuBtn()?.setAttribute("aria-expanded", "false")
+  $("#catm").hidden = true
+}
+function openMenu(b) {
+  clearTimeout(menuT)
+  if (menuBtn() === b) return
+  closeMenu()
+  b.setAttribute("aria-expanded", "true")
+  const name = b.dataset.menu,
+    c = menu().find(([n]) => n === name)[1],
+    m = $("#catm"),
+    row = (v, t) =>
+      `<button type="button" data-cats="${esc(v.join("|"))}"${v.join() === S.cat.join() ? ' aria-current="true"' : ""}>${esc(t)}</button>`
+  m.innerHTML = (name === MORE ? "" : row(c, "All " + name)) + c.map((x) => row([x], x)).join("")
+  m.hidden = false
+  placeMenu()
+}
+function placeMenu() {
+  const r = menuBtn()?.getBoundingClientRect(),
+    m = $("#catm")
+  if (!r) return
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px"
+  m.style.top = r.bottom + "px"
+}
+$("#cats").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-menu]")
+  // A mouse has already opened it by pointing, so only a tap or the keyboard closes it here.
+  if (b) menuBtn() === b && e.pointerType !== "mouse" ? closeMenu() : openMenu(b)
+})
+for (const el of [$("#cats"), $("#catm")]) {
+  el.addEventListener("pointerover", (e) => {
+    if (e.pointerType !== "mouse") return
+    clearTimeout(menuT)
+    const b = e.target.closest("[data-menu]")
+    if (b) openMenu(b)
+    else if (e.target.closest("#cats button")) closeMenu()
+  })
+  el.addEventListener("pointerleave", (e) => {
+    if (e.pointerType === "mouse") menuT = setTimeout(closeMenu, 200)
+  })
+}
+$("#cats").addEventListener("scroll", placeMenu)
+addEventListener("scroll", placeMenu, { passive: true })
+addEventListener("resize", closeMenu)
+document.addEventListener("keydown", (e) => {
+  const b = menuBtn()
+  if (e.key === "Escape" && b) {
+    closeMenu()
+    b.focus()
+  }
+})
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cats]")
+  if (b) {
+    closeMenu()
+    S.cat = b.dataset.cats ? b.dataset.cats.split("|") : []
+    fitCategory()
+    draw()
+    shopY = 0
+    if (location.hash === "#shop" || !(product || guide)) $("#shop").scrollIntoView()
+    else location.hash = "shop"
+  } else if (!e.target.closest("#cats,#catm")) closeMenu()
+})
 
 // ---- sidebar
 let openS = new Set([
-  "People and animals",
-  "The company behind it",
-  "Color",
+  "Materials",
+  "Ingredients to avoid",
   "Size",
   "Skin type",
   "Hair type",
@@ -353,8 +517,8 @@ function count(f) {
 }
 function drawSide() {
   // Everything below looks at the chosen category only, so filters with nothing behind them there stay hidden.
-  const inCat = S.cat ? P.filter((p) => p.c === S.cat) : P
-  const has = (f) => inCat.some(f)
+  const inCat = S.cat.length ? P.filter((p) => S.cat.includes(p.c)) : P
+  const some = (f) => inCat.some(f)
   const cb = P.filter((p) => test(p, "colors")),
     lb = P.filter((p) => test(p, "labels")),
     base = P.filter((p) => test(p, "goals")),
@@ -364,9 +528,9 @@ function drawSide() {
   // One row per goal, with a mark for each kind of proof we have for it.
   const goal = (g) => {
     const on = S.goals.includes(g.k)
-    if (!on && !has((p) => p.gl[g.k])) return ""
+    if (!on && !some((p) => p.gl[g.k])) return ""
     const n = base.filter((p) => (p.gl[g.k] || 0) >= Math.max(1, S.lv) && others(p, g.k)).length
-    return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-goal-on="${g.k}" id="g-${g.k}"${on ? " checked" : ""}><span>${esc(g.n)}</span></label>${LV[g.k].map((l) => why(l, g.k)).join("")}<em>${n.toLocaleString()}</em></div>`
+    return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-goal-on="${g.k}" id="g-${g.k}"${on ? " checked" : ""}><span>${esc(g.a || g.n)}</span></label>${LV[g.k].map((l) => why(l, g.k)).join("")}<em>${n.toLocaleString()}</em></div>`
   }
   const top = (f, n) => {
     const c = {}
@@ -380,7 +544,7 @@ function drawSide() {
   const when = (ok, make) => (ok ? make() : "")
   const facet = ({ k, n: name, cats }) => {
     const on = S.facets[k] || []
-    if (cats && !cats.includes(S.cat) && !on.length) return ""
+    if (cats && !cats.some((c) => S.cat.includes(c)) && !on.length) return ""
     const all = new Map()
     for (const p of inCat) for (const v of p.f[k] || []) all.set(v, (all.get(v) || 0) + 1)
     if (!on.length && (all.size < 2 || [...all.values()].reduce((a, b) => a + b, 0) < 5)) return ""
@@ -404,9 +568,9 @@ function drawSide() {
         .join(""),
     )
   }
-  const dims = ["width", "depth", "height"].filter((k) => S.cat && has((p) => p.f[k]))
-  const forCategory = !S.cat
-    ? '<p class="mu sm hint">Pick a category to see its own filters, such as sizes, scents or skin type.</p>'
+  const dims = ["width", "depth", "height"].filter((k) => S.cat.length && some((p) => p.f[k]))
+  const forCategory = !S.cat.length
+    ? '<p class="mu sm hint">Pick a category in the menu at the top to see its own filters, such as sizes, scents or skin type.</p>'
     : FACETS.map(facet).join("") +
       (dims.length
         ? grp(
@@ -420,27 +584,54 @@ function drawSide() {
           )
         : "")
   const shopPool = P.filter((p) => test(p, "shops"))
-  const types = S.cat ? top((p) => p.t, 60) : []
+  const types = S.cat.length ? top((p) => p.t, 40) : []
+  // A checkbox per value of one plain field, most common first.
+  const checks = (k, values, of) => {
+    const pool = P.filter((p) => test(p, k))
+    return values
+      .map((v) => [v, pool.filter((p) => of(p, v)).length])
+      .filter(([v, n]) => n || S[k].includes(v))
+      .map(([v, n]) =>
+        box(`data-in="${k}" value="${esc(v)}"`, `${k}-${v}`, S[k].includes(v), v[0].toUpperCase() + v.slice(1), n),
+      )
+      .join("")
+  }
+  // Fabrics sit above the other material filters. Anything not in the avoid checklist can be typed under it.
+  const before = (n) => {
+    if (n === "Materials" && (S.only.length || some((p) => p.o)))
+      return checks(
+        "only",
+        uniq([...S.only, ...inCat.flatMap((p) => p.o || [])]).sort(),
+        (p, v) => p.o?.includes(v) && p.o.every((m) => m === v || S.only.includes(m)),
+      )
+    return ""
+  }
+  const after = (n) =>
+    n === "Ingredients to avoid" && (S.avoid || some((p) => p.i))
+      ? `<label class="f">Something else<input type="text" id="avoid" value="${esc(S.avoid)}" placeholder="coconut, limonene"></label>`
+      : ""
   $("#side").innerHTML =
-    `<div class="my"><label class="ck"><input type="checkbox" id="on"${S.on ? " checked" : ""}><b>Filter by my values</b></label><label class="ck"><input type="checkbox" id="all"${S.all ? " checked" : ""}>Must match every value</label><label class="ck"><input type="checkbox" id="fav"${S.fav ? " checked" : ""}>Only my favorites</label></div>
+    `<div class="my"><label class="ck"><input type="checkbox" id="on"${S.on ? " checked" : ""}><b>Filter by my values</b></label><label class="ck"><input type="checkbox" id="all"${S.all ? " checked" : ""}>Must match every value</label><label class="ck"><input type="checkbox" id="fav"${S.fav ? " checked" : ""}>Only my favorites</label>${RULES.length ? `<label class="ck"><input type="checkbox" id="prof"${S.prof ? " checked" : ""}>Use my profile rules</label>` : ""}<a class="sm" href="#profile">${RULES.length ? "Change my profile" : "Rules for one category, like gluten free only in food"}</a></div>
  <label class="f">Search<input type="text" id="q" value="${esc(S.q)}" placeholder="toothbrush, towel, brand"></label>` +
-    `<label class="f">Category<select id="cat">${opts(allCats, S.cat, "All categories")}</select></label>` +
     (types.length > 1
-      ? `<label class="f">Kind of product<select id="type">${opts(types, S.type, "All kinds")}</select></label>`
+      ? grp(
+          "Kind of product",
+          checks("type", types, (p, v) => p.t === v),
+        )
       : "") +
     forCategory +
     (P.some((p) => p.y)
       ? `<label class="ck"><input type="checkbox" id="fresh"${S.fresh ? " checked" : ""}>Only brands launched in the last two years</label>`
       : "") +
-    `<div class="pf"><div class="ck"><label><input type="checkbox" id="aud"${S.lv === 3 ? " checked" : ""}><b>Audited only</b></label>${why(3)}</div><label class="ck"><input type="checkbox" id="co"${S.co ? " checked" : ""}>Count the company’s certificates too</label></div>` +
-    GOALS.map(([n, g]) => [n, g.map(goal).join("")])
+    `<div class="pf"><div class="ck"><label><input type="checkbox" id="aud"${S.lv === 3 ? " checked" : ""}><b>Audited only</b></label>${why(3)}</div>${S.lv ? `<label class="ck"><input type="checkbox" id="co"${S.co ? " checked" : ""}>Count the company’s certificates too</label>` : ""}</div>` +
+    GOALS.map(([n, g]) => [n, before(n) + g.map(goal).join("") + after(n)])
       .map(([n, rows]) => rows && grp(n, rows))
       .join("") +
     '<a class="sm" href="#labels">What the marks mean</a>' +
     grp(
       "Where to buy",
       Object.keys(SHOPS)
-        .filter((k) => S.shops.includes(k) || has((p) => p.sh.includes(k)))
+        .filter((k) => S.shops.includes(k) || some((p) => p.sh.includes(k)))
         .map((k) =>
           box(
             `data-shop="${k}"`,
@@ -452,7 +643,7 @@ function drawSide() {
         )
         .join("") || '<p class="mu sm">We don’t have store links here yet.</p>',
     ) +
-    when(S.min !== "" || S.max !== "" || has((p) => p.p != null), () =>
+    when(S.min !== "" || S.max !== "" || some((p) => p.p != null), () =>
       grp(
         "Price",
         `<div style="display:grid;grid-template-columns:1fr 1fr 1.1fr;gap:8px"><input type="number" id="min" min="0" placeholder="Min" aria-label="Lowest price" value="${esc(S.min)}"><input type="number" id="max" min="0" placeholder="Max" aria-label="Highest price" value="${esc(S.max)}"><select id="cur" aria-label="Currency">${top(
@@ -463,7 +654,7 @@ function drawSide() {
           .join("")}</select></div>`,
       ),
     ) +
-    when(S.rate || has((p) => p.r), () =>
+    when(S.rate || some((p) => p.r), () =>
       grp(
         "Reviews",
         [
@@ -478,7 +669,7 @@ function drawSide() {
           .join(""),
       ),
     ) +
-    when(S.colors.length || S.season || has((p) => p.k), () =>
+    when(S.colors.length || S.season.length || some((p) => p.k), () =>
       grp(
         "Color",
         `<div class="cols">${Object.keys(COLORS)
@@ -488,42 +679,32 @@ function drawSide() {
           })
           .join(
             "",
-          )}</div><label class="f">Or my color season<select id="season">${opts(Object.keys(SEASON), S.season, "Any season")}</select></label>${swatch(S.season)}`,
+          )}</div>${adder("season", "season", "Or my color season", Object.keys(SEASON), "Any season")}${swatch(S.season)}`,
       ),
     ) +
-    when(S.only || has((p) => p.o), () =>
-      grp(
-        "Material",
-        `<label class="f">Only made of<select id="only">${opts(uniq(inCat.map((p) => p.o).filter(Boolean)).sort(), S.only, "Any material")}</select></label>`,
-      ),
-    ) +
-    when(S.made || has((p) => p.w), () =>
+    when(S.made.length || some((p) => p.w), () =>
       grp(
         "Made in",
-        `<select id="made" aria-label="Made in">${opts(
+        checks(
+          "made",
           top((p) => p.w, 20),
-          S.made,
-          "Anywhere",
-        )}</select>`,
-      ),
-    ) +
-    when(S.avoid || has((p) => p.i), () =>
-      grp(
-        "Ingredients to avoid",
-        `<input type="text" id="avoid" value="${esc(S.avoid)}" placeholder="coconut, limonene" aria-label="Ingredients to avoid">`,
+          (p, v) => p.w === v,
+        ),
       ),
     ) +
     grp(
       "Brand",
-      `<select id="brand" aria-label="Brand">${opts(
+      adder(
+        "brand",
+        "brand",
+        "Pick as many as you like",
         top((p) => p.b, 1e4).sort((a, b) => a.localeCompare(b)),
-        S.brand,
         "All brands",
-      )}</select>`,
+      ),
     ) +
     grp(
       "Certificates by name",
-      CERTS.filter((k) => S.labels.includes(k) || has((p) => p.e.includes(k)))
+      CERTS.filter((k) => S.labels.includes(k) || some((p) => p.e.includes(k)))
         .map((k) => {
           const n = lb.filter((p) => p.e.includes(k)).length
           return `<div class="ck${n ? "" : " z"}"><label><input type="checkbox" data-label="${k}" id="l-${k}"${S.labels.includes(k) ? " checked" : ""}><span>${esc(EV[k].t)}</span></label>${why(EV[k].lv, "cert:" + k)}<em>${n.toLocaleString()}</em></div>`
@@ -569,6 +750,59 @@ function toggleFav(id) {
   if (S.fav && !product) draw()
 }
 
+// ---- profile rules, saved in this browser only: one filter that always applies in one category, or in all of them
+const PROFILE = "momm-profile-v1"
+let RULES = []
+try {
+  const saved = JSON.parse(localStorage.getItem(PROFILE))
+  if (Array.isArray(saved?.rules)) RULES = saved.rules.filter((r) => GOAL[r.goal])
+} catch (e) {}
+const breaks = (p) => RULES.some((r) => (!r.category || r.category === p.c) && !p.gl[r.goal])
+function setRules(next) {
+  RULES = next
+  S.prof = true
+  try {
+    localStorage.setItem(PROFILE, JSON.stringify({ rules: RULES }))
+  } catch (e) {}
+  drawProfile()
+  draw()
+}
+function drawProfile() {
+  const none = '<option value="">Choose</option>',
+    of = (r) => P.filter((p) => !r.category || p.c === r.category)
+  $("#rules").innerHTML = RULES.length
+    ? `<ul class="order">${RULES.map((r, i) => {
+        const all = of(r)
+        return `<li><span>${esc(GOAL[r.goal].n)}, ${r.category ? "only in " + esc(r.category) : "in everything"}<span>${all.filter((p) => p.gl[r.goal]).length.toLocaleString()} of ${all.length.toLocaleString()} products say so. The rest are hidden.</span></span><button type="button" data-unrule="${i}" aria-label="Remove ${esc(GOAL[r.goal].n)}">×</button></li>`
+      }).join("")}</ul>`
+    : '<p class="mu">No rules yet.</p>'
+  $("#rg").innerHTML =
+    none +
+    GOALS.filter(([n]) => RULE_GROUPS.includes(n))
+      .map(
+        ([n, g]) =>
+          `<optgroup label="${n}">${g
+            .filter((x) => P.some((p) => p.gl[x.k]))
+            .map((x) => `<option value="${x.k}">${esc(x.n)}</option>`)
+            .join("")}</optgroup>`,
+      )
+      .join("")
+  $("#rc").innerHTML =
+    none + '<option value="*">Everything</option>' + allCats.map((c) => `<option>${esc(c)}</option>`).join("")
+}
+$("#ruleform").addEventListener("submit", (e) => {
+  e.preventDefault()
+  const goal = $("#rg").value,
+    c = $("#rc").value
+  if (!goal || !c) return
+  const rule = { goal, category: c === "*" ? null : c }
+  setRules([...RULES.filter((r) => r.goal !== rule.goal || r.category !== rule.category), rule])
+})
+$("#rules").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-unrule]")
+  if (b) setRules(RULES.filter((_, i) => i !== +b.dataset.unrule))
+})
+
 // ---- photos
 const okImg = (u) => /^https:\/\//.test(u || "") || /^\/photo\/\d+$/.test(u || "")
 const small = (u, w) => {
@@ -601,7 +835,7 @@ const badge = (p) =>
     "x",
   ])
 const card = (p) =>
-  `<div class="p"><a href="#p=${p.id}">${photo(p.im, p.n, 500)}<small class="mu">${esc(p.b)}</small><b>${esc(p.n)}</b>${S.on && areas.length ? `<span class="m">${p.hs.size} of ${areas.length} values</span>` : ""}${
+  `<div class="p"><a href="#p=${p.id}">${photo(p.im, p.n, 500)}<small class="mu">${esc(p.b)}</small><b>${esc(p.n)}</b>${S.vals.length ? ranks(p) : ""}${
     p.k
       ? `<span class="dotz" aria-label="Colors: ${esc(p.k.map((k) => k[0]).join(", "))}">${p.k
           .slice(0, 7)
@@ -609,6 +843,21 @@ const card = (p) =>
           .join("")}</span>`
       : ""
   }<span class="r"><span>${esc(money(p))}</span>${p.r ? `<span>★ ${p.r[0]} <span class="mu">(${p.r[1].toLocaleString()})</span></span>` : ""}</span></a>${heart(p)}<button type="button" class="hex" data-quick="${p.id}" aria-label="Quick info: ${esc(p.n)}" title="Quick info">${badge(p)}</button></div>`
+
+// Which of the shopper's values a product meets, by number. Filled means yes.
+const ranks = (p) => {
+  const yes = S.vals.filter((k) => has(p, k))
+  return `<span class="rk" role="img" aria-label="${yes.length ? "Matches: " + esc(yes.map((k) => VALUE[k].n).join(", ")) : "Matches none of your values that we know of"}">${S.vals.map((k, i) => `<i class="${yes.includes(k) ? "y" : ""}">${i + 1}</i>`).join("")}</span>`
+}
+const mine = (p) =>
+  S.vals.length
+    ? `<h3>Your values</h3><ol class="mine">${S.vals
+        .map((k, i) => {
+          const l = p.v[k] || 0
+          return `<li><i class="${l > 0 && l >= S.proof ? "y" : ""}">${i + 1}</i><span>${esc(VALUE[k].n)}<span>${l < 0 ? "No, says the listing" : l ? "Yes. " + LEVEL[l][0] : "Not known yet"}</span></span></li>`
+        })
+        .join("")}</ol>`
+    : ""
 
 // ---- results
 function drawList() {
@@ -633,15 +882,14 @@ function drawList() {
         ? (a, b) => (b.p ?? -1) - (a.p ?? -1)
         : (a, b) => sc.get(b) - sc.get(a),
   )
-  // keep one brand from filling the first page
+  // Ranking decides first. Within the same rank, keep one brand from filling the first page.
   if (f === "match") {
     const seen = {}
     list = list
-      .map((p, i) => [p, sc.get(p) - (seen[p.b] = (seen[p.b] || 0) + 1) * 1.1])
-      .sort((a, b) => b[1] - a[1])
+      .map((p) => [p, sc.get(p) - (seen[p.b] = (seen[p.b] || 0) + 1) * 1.1, rank(p)])
+      .sort((a, b) => b[2] - a[2] || b[1] - a[1])
       .map((x) => x[0])
   }
-  const w = wanted()
   $("#cnt").textContent = list.length.toLocaleString() + (list.length === 1 ? " product" : " products")
   $("#grid").innerHTML =
     list.slice(0, shown).map(card).join("") ||
@@ -654,8 +902,8 @@ function drawList() {
     ["only", "material"],
     ["avoid", "ingredient list"],
   ])
-    if (S[k].length && !(k === "colors" && S.season)) {
-      const n = count((p) => test(p, t === "color" ? "color" : k)) - list.length
+    if (S[k].length && !(k === "colors" && S.season.length)) {
+      const n = count((p) => test(p, t === "ingredient list" ? k : t)) - list.length
       if (n > 0)
         u.push(
           `${n.toLocaleString()} more fit your other filters but don’t list ${t === "ingredient list" ? "an " + t : "a " + t} we can read.`,
@@ -668,13 +916,20 @@ function drawList() {
         `${n.toLocaleString()} more fit your other filters but don’t state ${[...Object.keys(S.facets).map((k) => FACET[k].n.toLowerCase()), ...Object.keys(S.dims)].join(" or ")}.`,
       )
   }
-  if (S.on && areas.length) {
+  if (S.on && asks()) {
     S.on = false
-    const n = count((p) => !p.ev.length && test(p))
+    const n = count((p) => !p.ev.length && !Object.keys(p.v).length && test(p))
     S.on = true
     if (n)
       u.push(
         `${n.toLocaleString()} more fit your other filters, but we don’t know enough about them yet to match your values. <button type="button" data-off>Show them too</button>`,
+      )
+  }
+  if (RULES.length && S.prof && !S.fav) {
+    const n = count((p) => test(p, "rules")) - list.length
+    if (n > 0)
+      u.push(
+        `Your profile rules hide ${n.toLocaleString()} that don’t say they fit. <a href="#profile">Change my rules</a>`,
       )
   }
   $("#unk").innerHTML = u.length ? `<p class="unk">${u.join("<br>")}</p>` : ""
@@ -684,21 +939,22 @@ function drawList() {
       `<button type="button" class="chip" data-x="${k}" data-v="${esc(v ?? "")}">${esc(t)} <span aria-label="remove">×</span></button>`,
     )
   if (S.fav) add("My favorites", "fav")
+  if (S.on) {
+    S.vals.forEach((k, i) => add(i + 1 + ". " + VALUE[k].n, "vals", k))
+    if (S.cells.length) add(S.cells.length + (S.cells.length === 1 ? " map piece" : " map pieces"), "cells")
+  }
   S.goals.forEach((g) => add(GOAL[g].n, "goals", g))
   S.labels.forEach((k) => add(EV[k].t, "labels", k))
   S.colors.forEach((k) => add(k, "colors", k))
   if (S.lv) add(S.co ? "Product or company audited" : "Product audited", "lv")
-  if (S.season) add(S.season, "season")
-  if (S.only) add("Only " + S.only, "only")
-  if (S.cat) add(S.cat, "cat")
-  if (S.type) add(S.type, "type")
+  for (const k of ["season", "cat", "type", "brand"]) S[k].forEach((v) => add(v, k, v))
+  S.only.forEach((v) => add("Made of " + v, "only", v))
+  S.made.forEach((v) => add("Made in " + v, "made", v))
   for (const k in S.facets) S.facets[k].forEach((v) => add(FACET[k].n + ": " + v, "facet:" + k, v))
   for (const k in S.dims)
     add(`${k[0].toUpperCase() + k.slice(1)} ${S.dims[k][0] || 0} to ${S.dims[k][1] || "any"} in`, "dim:" + k)
   S.shops.forEach((k) => add(SHOPS[k], "shops", k))
   if (S.fresh) add("New brands", "fresh")
-  if (S.brand) add(S.brand, "brand")
-  if (S.made) add("Made in " + S.made, "made")
   if (S.rate) add(S.rate === "4/1" ? "4 stars and up" : "Well reviewed", "rate")
   if (S.avoid) add("No " + S.avoid, "avoid")
   if (S.min !== "") add("From " + S.min + " " + S.cur, "min")
@@ -749,7 +1005,7 @@ const vague = (p) => {
 function quick(p) {
   $("#dlg").innerHTML =
     `<div class="dh">${photo(p.im, p.n, 250)}<div><span class="mu">${esc(p.b)}</span><h2 id="dt">${esc(p.n)}</h2><b>${esc(money(p))}</b>${p.r ? ` &nbsp; ★ ${p.r[0]} from ${p.r[1].toLocaleString()} reviews` : ""}<p class="acts"><a class="cta" href="#p=${p.id}">See full details</a>${heart(p)}</p></div><button class="x" type="button" data-close aria-label="Close">×</button></div>
- ${timeline(p)}<div class="two"><div><h3>The company</h3>${company(p)}</div><div>${p.k ? "<h3>Colors</h3>" + colorDots(p) : ""}</div></div>`
+ ${timeline(p)}<div class="two"><div>${mine(p)}<h3>The company</h3>${company(p)}</div><div>${p.k ? "<h3>Colors</h3>" + colorDots(p) : ""}</div></div>`
   const d = $("#dlg")
   if (!d.open) d.showModal()
   d.scrollTop = 0
@@ -767,6 +1023,7 @@ function draw(keep) {
   drawList()
   drawMap()
   drawQuiz()
+  drawMenu()
   if (keep !== "typing") drawSide()
   if (f) {
     const e = document.getElementById(f)
@@ -774,11 +1031,13 @@ function draw(keep) {
   }
   save()
 }
-// Sizes, scents and the rest belong to one category, so they go when it changes.
-function clearCategory() {
-  S.type = ""
-  S.facets = {}
-  S.dims = {}
+// Sizes, scents and the rest belong to a category, so they go when no picked category has them.
+function fitCategory() {
+  const there = P.filter((p) => S.cat.includes(p.c)),
+    keep = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => there.some((p) => p.f[k] != null)))
+  S.type = S.type.filter((t) => there.some((p) => p.t === t))
+  S.facets = keep(S.facets)
+  S.dims = keep(S.dims)
 }
 function togFacet(k, v) {
   const next = (S.facets[k] || []).includes(v) ? S.facets[k].filter((x) => x !== v) : [...(S.facets[k] || []), v]
@@ -788,7 +1047,7 @@ const tog = (k, v) => (S[k] = S[k].includes(v) ? S[k].filter((x) => x !== v) : [
 
 document.addEventListener("click", (e) => {
   const t = e.target.closest(
-    "[data-a],[data-c],[data-s],[data-l],[data-m],[data-col],[data-step],[data-go],[data-reset],[data-x],[data-fav],[data-quick],[data-off],[data-close],[data-play]",
+    "[data-a],[data-c],[data-val],[data-move],[data-l],[data-col],[data-step],[data-go],[data-reset],[data-x],[data-fav],[data-quick],[data-off],[data-close],[data-play]",
   )
   if (!t) return
   const d = t.dataset
@@ -796,16 +1055,20 @@ document.addEventListener("click", (e) => {
   else if (d.c) {
     toggleCell(d.c)
     say(d.c)
-  } else if (d.s) {
-    tog("stages", d.s)
-    S.cells = null
+  } else if (d.val) {
+    if (S.vals.includes(d.val) || S.vals.length < MOST) tog("vals", d.val)
+    S.on = true
     draw()
+  } else if (d.move) {
+    const i = S.vals.indexOf(d.move),
+      j = i + +d.by
+    ;[S.vals[i], S.vals[j]] = [S.vals[j], S.vals[i]]
+    draw()
+    const b = $(`[data-move="${d.move}"][data-by="${d.by}"]`)
+    ;(b.disabled ? $(`[data-move="${d.move}"]:not(:disabled)`) : b)?.focus()
   } else if (d.l) {
     S.proof = +d.l
     S.on = true
-    draw()
-  } else if (d.m) {
-    tog("goals", d.m)
     draw()
   } else if (d.col) {
     tog("colors", d.col)
@@ -816,7 +1079,7 @@ document.addEventListener("click", (e) => {
     save()
   } else if ("go" in d) $("#shop").scrollIntoView()
   else if ("reset" in d) {
-    S = DEF()
+    S = { ...DEF(), prof: S.prof }
     draw()
   } else if (d.x?.startsWith("facet:")) {
     togFacet(d.x.slice(6), d.v)
@@ -824,9 +1087,12 @@ document.addEventListener("click", (e) => {
   } else if (d.x?.startsWith("dim:")) {
     delete S.dims[d.x.slice(4)]
     draw()
+  } else if (d.x === "cells") {
+    S.cells = []
+    draw()
   } else if (d.x) {
-    if (d.x === "cat") clearCategory()
     Array.isArray(S[d.x]) ? tog(d.x, d.v) : (S[d.x] = DEF()[d.x])
+    if (d.x === "cat") fitCategory()
     draw()
   } else if (d.fav) toggleFav(d.fav)
   else if (d.quick) quick(byId.get(d.quick))
@@ -861,7 +1127,6 @@ $("#map").addEventListener("pointerleave", () => say())
 document.addEventListener("change", (e) => {
   const t = e.target,
     i = t.id
-  if (i === "cat") clearCategory()
   if (t.dataset.facet) togFacet(t.dataset.facet, t.value)
   else if (t.dataset.shop) tog("shops", t.dataset.shop)
   else if (t.dataset.label) tog("labels", t.dataset.label)
@@ -874,9 +1139,11 @@ document.addEventListener("change", (e) => {
     S.lv = t.checked ? 3 : 0
     if (!t.checked) S.co = false
   } else if (t.name === "rate") S.rate = t.value
-  else if (i === "qs") S.season = t.value
-  else if (i === "qo") S.only = t.value
-  else if (["cat", "type", "cur", "season", "only", "made", "brand", "sort"].includes(i)) S[i] = t.value
+  else if (t.dataset.in) tog(t.dataset.in, t.value)
+  else if (t.dataset.add && t.value) {
+    tog(t.dataset.add, t.value)
+  } else if (i === "prof") S.prof = t.checked
+  else if (["cur", "sort"].includes(i)) S[i] = t.value
   else return
   draw()
 })
@@ -960,16 +1227,24 @@ document.addEventListener("click", (e) => {
     b = e.target.closest(".why")
   if (l) {
     e.preventDefault()
-    const row = document.getElementById(l.dataset.lab)
-    hideTip()
-    document.querySelectorAll(".lit").forEach((x) => x.classList.remove("lit"))
-    row.classList.add("lit")
-    row.tabIndex = -1
-    row.focus({ preventScroll: true })
-    row.scrollIntoView({ block: l.dataset.lab.startsWith("lab-lv") ? "start" : "center" })
+    if (guide === "labels") (hideTip(), toLabel(l.dataset.lab))
+    else {
+      labelTo = l.dataset.lab
+      hideTip()
+      location.hash = "labels"
+    }
   } else if (b) showTip(b)
   else if (tipFor && !e.target.closest("#tip")) hideTip()
 })
+// Highlights one row on the labels page.
+function toLabel(id) {
+  const row = document.getElementById(id)
+  document.querySelectorAll(".lit").forEach((x) => x.classList.remove("lit"))
+  row.classList.add("lit")
+  row.tabIndex = -1
+  row.focus({ preventScroll: true })
+  row.scrollIntoView({ block: id.startsWith("lab-lv") ? "start" : "center", behavior: "instant" })
+}
 let tm
 document.addEventListener("input", (e) => {
   const i = e.target.id,
@@ -1095,34 +1370,48 @@ async function showProduct(id) {
       .join("")}</div></div>
  <div><span class="mu">${esc(p.brand)}${p.soldBy ? `, sold by ${esc(p.soldBy)}` : ""}</span><h1 tabindex="-1">${esc(p.name)}</h1><p class="price">${esc(money(v))}</p><p class="sub">${p.date && p.price != null ? `Price checked on ${esc(new Date(p.date).toLocaleDateString("en-US", { dateStyle: "long" }))}.` : ""}${v.r ? ` Rated ${v.r[0]} out of 5 from ${v.r[1].toLocaleString()} customer ratings.` : ""}${p.available === false ? " Out of stock when checked." : ""}</p>
  <p class="acts">${(p.shops || []).map(buy).join("")}${heart(v)}</p>${colorDots(v)}
- <h2>The company</h2>${company(v)}</div></div></div>
+ ${mine(v)}<h2>The company</h2>${company(v)}</div></div></div>
  <div class="in">${timeline(v)}</div>
  <div class="in two"><div><h2>Certificates</h2>${certs.map(cert).join("") || '<p class="sub">We haven’t matched this product or brand to a certification list yet.</p>'}${maybe.length ? `<h2>Possible certifications, not confirmed</h2><p class="sub">These matched on part of a name, so check before you rely on them.</p>${maybe.map((c) => `<p>${esc(c.certification)}, certifier: ${esc(c.certifier)}. ${c.close_name ? `The certifier lists “${esc(c.certified_product)}”, which may not be this exact product.` : "Matched by brand name only, so this could be a different company."}${c.private_only ? " Only you can see this one." : ""}${isLink(c.evidence_link) ? ` <a href="${esc(c.evidence_link)}" target="_blank" rel="noopener noreferrer">Check the listing</a>` : ""}</p>`).join("")}` : ""}${vague(v)}</div>
  <div><h2>What the listing says</h2>${keys.length ? `<p class="sub">These statements come from the brand or seller. MOMM has not verified them.</p><dl>${keys.map((k) => `<dt>${FIELDS[k]}</dt><dd>${esc(fieldText(k, p.details[k]))}</dd>`).join("")}</dl>` : '<p class="sub">Details such as ingredients and origin haven’t been collected for this product yet.</p>'}</div></div>`
   scrollTo({ top: 0, behavior: "instant" })
   $("#product h1").focus({ preventScroll: true })
 }
-let shopY = 0
+let shopY = 0,
+  guide = null, // the open info page: labels or profile
+  labelTo = null
 function route() {
   const id = /^#p=([0-9a-f]+)$/.exec(location.hash)?.[1],
-    was = product
-  if (id && !was) shopY = scrollY
+    was = product || guide
+  if (!was) shopY = scrollY
   product = id || null
-  $("#finder").hidden = !!id
+  guide = /^#(labels|profile)$/.exec(location.hash)?.[1] || null
+  $("#finder").hidden = !!(id || guide)
   $("#product").hidden = !id
+  $("#labels").hidden = guide !== "labels"
+  $("#profile").hidden = guide !== "profile"
   if (id) {
     $("#product").innerHTML = '<div class="in"><p class="doc">Loading product</p></div>'
     return showProduct(id).catch(fail)
   }
+  if (guide) {
+    if (labelTo) toLabel(labelTo)
+    else {
+      scrollTo({ top: 0, behavior: "instant" })
+      $(`#${guide} h1`).focus({ preventScroll: true })
+    }
+    labelTo = null
+    return
+  }
   if (was) {
     if (S.fav) draw()
     const to = location.hash.slice(1)
-    if (to === "shop" || !to) scrollTo({ top: shopY, behavior: "instant" })
-    else document.getElementById(to)?.scrollIntoView()
+    if (shopY && (to === "shop" || !to)) scrollTo({ top: shopY, behavior: "instant" })
+    else document.getElementById(to || "values")?.scrollIntoView()
   }
 }
 const fail = (x) => {
-  $("#finder").hidden = true
+  $("#finder").hidden = $("#labels").hidden = $("#profile").hidden = true
   $("#product").hidden = false
   $("#product").innerHTML =
     `<div class="in"><div class="doc"><h1>The preview couldn’t load</h1><p>${esc(x.message)}. Check that the preview is still running in Terminal, then reload this page.</p></div></div>`
@@ -1131,7 +1420,7 @@ $("#favl").addEventListener("click", (e) => {
   e.preventDefault()
   S.fav = !0
   S.on = false
-  if (product) location.hash = "shop"
+  if (product || guide) location.hash = "shop"
   draw()
   shopY = 0
   setTimeout(() => $("#shop").scrollIntoView(), 50)
@@ -1164,6 +1453,7 @@ fetch("/api/products")
         : ""
     })
     $("#sort").value = S.sort
+    drawProfile()
     draw()
     addEventListener("hashchange", route)
     route()

@@ -4,7 +4,7 @@ import http from "node:http"
 import { build, category } from "./data.mjs"
 import { createServer } from "./server.mjs"
 import { facets } from "./facets.mjs"
-import { colors, onlyMaterial, valuesRecord } from "./values.mjs"
+import { colors, hasSynthetic, madeOf, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
 const store = build({
@@ -119,10 +119,13 @@ test("reads colors and single materials", () => {
   assert.deepEqual(colors("Brief in Sage Green"), [["Sage Green", "#a3ad8a"]])
   assert.deepEqual(colors("Soap", ["Star Signs", "Bubblegum Pink"]), [["Bubblegum Pink", "#f78fb8"]])
   assert.deepEqual(colors("Made in Portugal"), [])
-  assert.equal(onlyMaterial("Soft cotton", ["100% organic cotton"]), "cotton")
-  assert.equal(onlyMaterial("", ["95% cotton", "5% elastane"]), null)
-  assert.equal(onlyMaterial("Cotton with a polyester lining", ["100% cotton"]), null)
-  assert.equal(onlyMaterial("Cotton", null), null)
+  assert.deepEqual(madeOf("Soft cotton", ["100% organic cotton"]), ["cotton"])
+  assert.deepEqual(madeOf("", ["95% cotton", "5% elastane"]), ["cotton", "elastane"])
+  assert.deepEqual(madeOf("", ["55% linen, 45% bamboo"]), ["bamboo", "linen"])
+  assert.equal(madeOf("", ["39% polyester"]), null)
+  assert.equal(hasSynthetic("Nylon-free cotton"), false)
+  assert.equal(madeOf("Cotton with a polyester lining", ["100% cotton"]), null)
+  assert.equal(madeOf("Cotton", null), null)
 })
 
 test("reads category details from collected fields first, then the name", () => {

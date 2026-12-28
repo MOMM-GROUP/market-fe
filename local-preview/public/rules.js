@@ -105,7 +105,6 @@ const CLAIM = {
   organic: ["src-mat"],
   vegan: ["src-mat"],
   "cruelty-free": ["src-mat"],
-  "plant-based": ["src-mat"],
   "paraben-free": ["src-mat"],
   "no synthetic fragrance": ["src-mat"],
   "fragrance-free": ["src-mat"],
@@ -126,7 +125,7 @@ const CLAIM = {
   compostable: ["end-waste"],
   "carbon neutral": ["mfg-energy"],
 }
-const VAGUE = ["natural", "non-toxic", "hypoallergenic", "dermatologist-tested", "reef-safe"]
+const VAGUE = ["natural", "plant-based", "non-toxic", "hypoallergenic", "dermatologist-tested", "reef-safe"]
 // Labels guide. k = key in EV when we have data for it. u is the source page. seen = we opened that page on 2026-12-28 and it says this; the rest come from search summaries.
 const LABELS = [
   {
@@ -541,6 +540,43 @@ const UNCLEAR = [
 // Pop-up text per level: w[level]; without one, the brand's own words are quoted.
 const GOALS = [
   [
+    "Materials",
+    [
+      {
+        k: "organic",
+        n: "Organically grown ingredients",
+        of: ["organic"],
+        w: { 1: "The brand says “organic”, and we haven’t matched this product to an organic certificate." },
+      },
+      {
+        k: "recycled",
+        n: "Made from recycled material",
+        of: ["recycled content", "pkrec"],
+        w: {
+          1: "The brand says the product or its packaging is made from recycled material, and we haven’t seen outside proof.",
+        },
+      },
+    ],
+  ],
+  [
+    // a = the name in the checklist.
+    "Ingredients to avoid",
+    [
+      { k: "vegan", n: "No animal ingredients", a: "Animal ingredients", of: ["vegan"] },
+      { k: "nofrag", n: "No added fragrance", a: "Added fragrance", of: ["fragrance-free", "unscented"] },
+      { k: "nosynth", n: "No synthetic fragrance", a: "Synthetic fragrance", of: ["no synthetic fragrance"] },
+      { k: "pfas", n: "No “forever chemicals” (PFAS)", a: "“Forever chemicals” (PFAS)", of: ["PFAS-free"] },
+      { k: "bpa", n: "No BPA", a: "BPA", of: ["BPA-free"] },
+      { k: "paraben", n: "No parabens", a: "Parabens", of: ["paraben-free"] },
+      { k: "phthalate", n: "No phthalates", a: "Phthalates", of: ["phthalate-free"] },
+      { k: "sulfate", n: "No sulfates", a: "Sulfates", of: ["sulfate-free"] },
+      { k: "silicone", n: "No silicone", a: "Silicone", of: ["silicone-free"] },
+      { k: "palm", n: "No palm oil", a: "Palm oil", of: ["palm-oil-free"] },
+      { k: "gluten", n: "No gluten", a: "Gluten", of: ["gluten-free"] },
+      { k: "gmo", n: "No genetically modified crops", a: "Genetically modified crops", of: ["non-GMO"] },
+    ],
+  ],
+  [
     "People and animals",
     [
       {
@@ -563,7 +599,6 @@ const GOALS = [
         of: ["peta", "cruelty-free"],
         w: { 1: "The brand says “cruelty-free” or signed PETA’s statement, and we found no outside audit." },
       },
-      { k: "vegan", n: "No animal ingredients", of: ["vegan"] },
       {
         k: "hand",
         n: "Handmade or small batch",
@@ -573,7 +608,7 @@ const GOALS = [
     ],
   ],
   [
-    "What’s in it",
+    "Safety checks",
     [
       {
         k: "lab",
@@ -589,24 +624,6 @@ const GOALS = [
         of: ["epa"],
         w: { 3: "EPA Safer Choice lists this exact cleaner after outside specialists reviewed its ingredients." },
       },
-      {
-        k: "organic",
-        n: "Organically grown ingredients",
-        of: ["organic"],
-        w: { 1: "The brand says “organic”, and we haven’t matched this product to an organic certificate." },
-      },
-      { k: "plant", n: "Made from plants", of: ["plant-based"] },
-      { k: "nofrag", n: "No added fragrance", of: ["fragrance-free", "unscented"] },
-      { k: "nosynth", n: "No synthetic fragrance", of: ["no synthetic fragrance"] },
-      { k: "pfas", n: "No “forever chemicals” (PFAS)", of: ["PFAS-free"] },
-      { k: "bpa", n: "No BPA", of: ["BPA-free"] },
-      { k: "paraben", n: "No parabens", of: ["paraben-free"] },
-      { k: "phthalate", n: "No phthalates", of: ["phthalate-free"] },
-      { k: "sulfate", n: "No sulfates", of: ["sulfate-free"] },
-      { k: "silicone", n: "No silicone", of: ["silicone-free"] },
-      { k: "palm", n: "No palm oil", of: ["palm-oil-free"] },
-      { k: "gluten", n: "No gluten", of: ["gluten-free"] },
-      { k: "gmo", n: "No genetically modified crops", of: ["non-GMO"] },
     ],
   ],
   [
@@ -615,14 +632,6 @@ const GOALS = [
       { k: "plastic", n: "No plastic", of: ["plastic-free"] },
       { k: "waste", n: "Made to cut waste", of: ["zero waste"] },
       { k: "refill", n: "Refillable", of: ["refill"] },
-      {
-        k: "recycled",
-        n: "Made from recycled material",
-        of: ["recycled content", "pkrec"],
-        w: {
-          1: "The brand says the product or its packaging is made from recycled material, and we haven’t seen outside proof.",
-        },
-      },
       { k: "recyclable", n: "Packaging you can recycle", of: ["recyclable"] },
       { k: "breaks", n: "Breaks down after use", of: ["biodegradable", "compostable"] },
       { k: "carbon", n: "Balances out its carbon", of: ["carbon neutral"] },
@@ -668,7 +677,57 @@ const GOALS = [
   ],
 ]
 const GOAL = Object.fromEntries(GOALS.flatMap(([, g]) => g).map((g) => [g.k, g]))
-const QUIZ_GOALS = ["animals", "vegan", "labor", "organic", "nofrag", "plastic", "refill", "gluten"]
+// What the quiz asks people to rank, in plain words. of = the filters above that count for it.
+// cells = where it goes on the map, when that isn't already set by its evidence.
+const VALUES = [
+  [
+    "What it’s made of",
+    [
+      { k: "cotton", n: "100% cotton", cells: ["src-mat"] },
+      { k: "natural", n: "Natural fabric, no polyester", cells: ["src-mat"] },
+      { k: "organic", n: "Organic", of: ["organic"] },
+      { k: "nofrag", n: "No added fragrance", of: ["nofrag"] },
+      { k: "chem", n: "Skips chemicals like parabens or PFAS", of: ["paraben", "pfas", "bpa", "phthalate"] },
+    ],
+  ],
+  [
+    "People and animals",
+    [
+      { k: "labor", n: "Fair pay for workers", of: ["labor"] },
+      { k: "animals", n: "Not tested on animals", of: ["animals"] },
+      { k: "vegan", n: "No animal ingredients", of: ["vegan"] },
+    ],
+  ],
+  [
+    "Who makes it",
+    [
+      { k: "usa", n: "Made in the US", cells: ["mfg-csr"] },
+      { k: "women", n: "Women-owned", of: ["women"] },
+      { k: "indigenous", n: "Indigenous-owned", of: ["indigenous"] },
+      { k: "family", n: "Family-owned", of: ["family"] },
+      { k: "hand", n: "Handmade or small batch", of: ["hand"], cells: ["mfg-csr"] },
+      { k: "good", n: "Company graded on people and planet", of: ["good"] },
+    ],
+  ],
+  [
+    "Less waste",
+    [
+      { k: "plastic", n: "No plastic", of: ["plastic"] },
+      { k: "refill", n: "Refillable", of: ["refill"] },
+      { k: "recycled", n: "Made from recycled material", of: ["recycled"] },
+      { k: "recyclable", n: "Packaging you can recycle", of: ["recyclable"] },
+      { k: "breaks", n: "Breaks down after use", of: ["breaks"] },
+      { k: "carbon", n: "Balances out its carbon", of: ["carbon"] },
+    ],
+  ],
+]
+const VALUE = Object.fromEntries(VALUES.flatMap(([, v]) => v).map((v) => [v.k, v]))
+for (const v of Object.values(VALUE))
+  v.cells ||= [...new Set(v.of.flatMap((g) => GOAL[g].of.flatMap((k) => EV[k]?.cells || CLAIM[k] || [])))]
+const MOST = 5
+const NATURAL = ["cotton", "silk", "wool", "linen", "hemp"]
+// Filters a shopper can turn into a standing rule for one category, on the profile page.
+const RULE_GROUPS = ["Ingredients to avoid", "People and animals", "Materials", "Safety checks", "Planet and waste"]
 // Filters that depend on the category. Each one shows only where products in the chosen category have that detail.
 // Without a list of categories it can show in any of them. Which details are read is in facets.mjs.
 const SIZED = ["Clothing", "Period and intimate care", "Baby and kids"]
@@ -730,6 +789,28 @@ const FACETS = [
   ["pack_count", "How many in a set"],
 ].map(([k, n, cats]) => ({ k, n, cats }))
 const FACET = Object.fromEntries(FACETS.map((f) => [f.k, f]))
+// The second menu bar. A category missing from here goes under "More".
+const MENU = [
+  [
+    "Health, Bath & Beauty",
+    [
+      "Bath and body",
+      "Face",
+      "Hair",
+      "Makeup",
+      "Mouth care",
+      "Shaving and beard",
+      "Sun care",
+      "Period and intimate care",
+    ],
+  ],
+  ["Vitamins and wellness", ["Vitamins and wellness"]],
+  ["Food and drink", ["Food and drink"]],
+  ["Home", ["Home and garden", "Kitchen and dining", "Laundry and cleaning", "Fragrance and candles", "Furniture"]],
+  ["Clothing", ["Clothing"]],
+  ["Baby and kids", ["Baby and kids"]],
+  ["Pets", ["Pets"]],
+]
 const SHOPS = { brand: "The brand’s own site", amazon: "Amazon", retailer: "Another store" }
 // Sizes run small to large; everything else is listed by how many products have it.
 const SIZE_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL", "6XL", "One size"]
