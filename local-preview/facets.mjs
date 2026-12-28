@@ -113,7 +113,7 @@ function fromName(name, category) {
 }
 
 // Fields that hold one or more plain words. Each spelling that means the same thing is brought together in SAME.
-const WORDS = `gender_or_audience garment_type fit length sleeve neckline rise pattern shoe_width occasion room bed_size firmness finish
+const WORDS = `gender_or_audience garment_type fit length sleeve neckline rise pattern shoe_type shoe_width occasion room bed_size firmness finish
   indoor_outdoor shape seats skin_type hair_type skin_concern shade form dietary roast animal life_stage pet_size diaper_size metal
   stone coating ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
 export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time oven_max_temperature warranty".split(" ")]
@@ -173,8 +173,28 @@ export function shoeSizes(v, whose = "", currency = "USD") {
   if (!us && currency !== "USD") return [currency === "GBP" ? `UK ${n}` : n]
   return [`${whose ? whose + " " : ""}US ${n}`]
 }
+// Laces, insoles, cleaners and the like are sold with shoes, but have no shoe size or kind of shoe.
+// "Heel Strap Sandal" is a sandal, though some lists take it for a strap.
+const EXTRAS = /^(insoles and parts|shoe care)$/i
+const EXTRA_NAME = /\b(?:shoe ?laces?|insoles?|innersoles?|(?<!leather )footbeds?|shoe trees?|kit)\b(?! (?:shoe|boot|sandal))|\b(?:laces|(?<!monk )straps|half soles?)(?: - .*)?$/i
+const shoeTypes = (p) => list(p.details.shoe_type).map((t) => (EXTRAS.test(t) && /\bsandals?(?: - .*)?$/i.test(p.name) ? "sandals" : t === "slides" ? "sandals" : t))
+// Without a stated kind, a name that ends in one says it: "Men's Canoe Sole Cowhide Moccasins".
+const NAMED = [
+  ["boat shoes", "boat shoe"], ["sandals", "sandal|slide|huarache"], ["loafers", "loafer"], ["sneakers", "sneaker"], ["oxfords", "oxford"], ["moccasins", "moccasin"],
+  ["clogs and mules", "clog|mule"], ["slippers", "slipper"], ["heels", "pump|heel"], ["flats", "flat"], ["boots", "boot"],
+].map(([kind, words]) => [kind, new RegExp(`\\b(?:${words})s?(?=$| - | ?[:|(,])`, "i")])
+const isShoe = (p) => {
+  const types = shoeTypes(p)
+  return types.length ? !types.every((t) => EXTRAS.test(t)) : !EXTRA_NAME.test(p.name)
+}
 // Men's shoes in D are medium and in EE wide. Women's run one step narrower.
-const width = (s) => ({ d: "D (men’s medium)", e: "E (men’s wide)", ee: "EE (men’s wide)", eee: "EEE (men’s extra wide)" })[/^(?:.*\()?([a-e]{1,3})\)?$/i.exec(s)?.[1].toLowerCase()] || cap(s)
+const WIDTHS = { m: "Medium", w: "Wide", d: "D (men’s medium)", e: "E (men’s wide)", ee: "EE (men’s wide)", eee: "EEE (men’s extra wide)" }
+function width(s) {
+  if (/^d \(wide\)$/i.test(s)) return "D (women’s wide)"
+  const letters = /^(?:([a-f]{1,3}|m|w)(?: \(.*\))?|.*\(([a-f]{1,3})\))$/i.exec(s)
+  const found = (letters?.[1] || letters?.[2])?.toLowerCase()
+  return found ? WIDTHS[found] || found.toUpperCase() : cap(s)
+}
 const age = (v) => {
   const from = /^(?:ages? )?(\d+)\s*(?:\+|and up)$/i.exec(v.trim())
   return from ? `${from[1]} and up` : wearSize(v)
@@ -225,10 +245,17 @@ export function facets(p) {
     put(field, pickAll(rules, list(d[field]).join(" ; ").toLowerCase()))
   // Sizes in stock when we know them, otherwise every size it comes in.
   const sizes = (read, ...fields) => fields.map((f) => good(list(d[f]).map(read))).find((s) => s.length) || []
-  if (p.category === "Shoes") {
+  for (const k of ["shoe_type", "shoe_width"]) if (p.category !== "Shoes" || !isShoe(p)) delete out[k]
+  if (p.category === "Shoes" && !isShoe(p)) delete out.heel_height
+  else if (p.category === "Shoes") {
     const who = `${list(d.gender_or_audience)} ${p.name}`.toLowerCase()
     const [women, men] = [/\bwomen/.test(who), /\bmen/.test(who)]
-    const read = (v) => shoeSizes(v, women === men ? "" : women ? WHOSE.w : WHOSE.m, p.currency)
+    // The shop's own size chart, such as "US men's", says more than who the shoe is for.
+    const scale = list(d.shoe_size_scale)[0] || ""
+    const whose = /women/i.test(scale) ? WHOSE.w : /\bmen/i.test(scale) ? WHOSE.m : scale || women === men ? "" : women ? WHOSE.w : WHOSE.m
+    const read = (v) => shoeSizes(v, whose, /^US\b/.test(scale) ? "USD" : p.currency)
+    const types = shoeTypes(p).filter((t) => !EXTRAS.test(t))
+    put("shoe_type", words("shoe_type", types.length ? types : NAMED.find(([, re]) => re.test(p.name))?.[0]))
     put("shoe_size", ["sizes_available", "shoe_size"].map((f) => good(list(d[f]).flatMap(read))).find((s) => s.length) || [])
     // "9D" gives the width too.
     if (!out.shoe_width) put("shoe_width", good(list(d.sizes_available ?? d.shoe_size).map((v) => /^\d+(?:\.5)?\s*([A-E]{1,3})$/.exec(v)?.[1])).map(width))

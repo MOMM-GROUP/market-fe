@@ -762,6 +762,7 @@ const WORN = ["Clothing", "Shoes", "Bags and wallets"]
 const SIZED = ["Clothing", "Pets", "Period and intimate care", "Baby and kids"]
 const FACETS = [
   ["clothing_size", "Size", SIZED],
+  ["shoe_type", "Kind of shoe", ["Shoes"]],
   ["shoe_size", "Shoe size", ["Shoes"]],
   ["shoe_width", "Shoe width", ["Shoes"]],
   ["garment_type", "Kind of clothing", ["Clothing"]],

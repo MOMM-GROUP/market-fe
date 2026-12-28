@@ -63,8 +63,9 @@ const BESIDE_PERCENT = [
 const plainMaterial = (m) => {
   const s = m.toLowerCase().replace(/^(organic|recycled|reclaimed|merino|natural) /, "")
   if (/bamboo/.test(s)) return "bamboo"
-  if (/^(suede|nubuck|cowhide|deerskin|horsehide|sheepskin|shearling|(full|top)[- ]grain leather)$/.test(s)) return "leather"
+  if (/^(suede|nubuck|cowhide|deerskin|horsehide|sheepskin|shearling|shearling or sheepskin|(full|top)[- ]grain leather)$/.test(s)) return "leather"
   if (/^(viscose|modal|lyocell)$/.test(s)) return "viscose, modal or lyocell"
+  if (s === "crepe rubber") return "rubber"
   return s === "stainless steel" || s === "carbon steel" ? "steel" : s
 }
 export const materialNames = (v) => [...new Set(list(v).map(plainMaterial))].sort()
@@ -85,12 +86,20 @@ function addsUp(shares) {
   return sum >= 99
 }
 // Everything a product is made of, or null unless the percentages cover all of it and no other material is named.
-// others: the percentages of its lining, trim and so on.
+// others: the percentages of each other part, such as its lining or trim. A lining listed only as "fleece" or "cotton" could hold anything.
+// Shops often leave out part of another color's percentages, so those only have to name their fibers.
+function partFibers({ part, percentages }) {
+  const shares = list(percentages)
+  if (/lining|filling|insulation/i.test(part) && shares.some((s) => /\d\s*%/.test(s)))
+    return shares.every((s) => /\d\s*%/.test(s)) ? madeOf(null, shares) : null
+  const found = shares.map((s) => (/\d\s*%/.test(s) ? fibersIn(s.toLowerCase()) : saidAll(s)))
+  return found.some((f) => !f.length) ? null : found.flat()
+}
 export function madeOf(materials, percentages, others = []) {
   const parts = list(percentages).flatMap((s) => s.toLowerCase().split(/[,;/|&+]/)).filter((s) => /\d\s*%/.test(s))
   if (!addsUp(parts.map((s) => Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]))) || parts.some((s) => fibersIn(s).length !== 1)) return null
-  const more = others.map((s) => fibersIn(s.toLowerCase()))
-  if (more.some((f) => !f.length)) return null
+  const more = others.map(partFibers)
+  if (more.includes(null)) return null
   const known = new Set([...parts.flatMap(fibersIn), ...more.flat()])
   return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
 }
@@ -200,7 +209,8 @@ const IN_THE_NAME = [
   ["elastane", /\b(?:spandex|elastane|lycra)\b/i], ["viscose, modal or lyocell", /\b(?:rayon|viscose|modal|lyocell|tencel)\b/i], ["cotton", /\bcotton\b(?! candy)/i],
 ]
 const BLEND = /\bstretch\b|\b(?:tri|cotton|wool|merino|linen|silk|hemp|poly|polyester|rayon|modal|cashmere)[- ]?blend/i
-const nameDisagrees = (name, whole) =>
+const nameDisagrees = (name, whole, lining) =>
+  (/(?<!un)\blined\b/i.test(name) && !lining) ||
   IN_THE_NAME.some(([fiber, re]) => re.test(name) && !whole.includes(fiber)) || (BLEND.test(name) && whole.length < 2)
 
 // Boots are often listed with no material but "Horween Chromexcel" or "Deerskin" in the name.
@@ -214,19 +224,26 @@ export function valuesRecord(p) {
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
   const claims = trueClaims([...new Set([...claimed, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
-  const named = [...new Set([...materialNames(d.material), ...leatherIn(p)])].sort()
+  // The upper, lining, insole and sole of a shoe all count. Laces only count when they are leather, or when they are the product.
+  const shoeParts = [d.shoe_materials ?? []].flat()
+  const madeWith = (parts) => materialNames(parts.flatMap((x) => list(x.materials)))
+  const [laces, body] = [madeWith(shoeParts.filter((x) => x.part === "laces")), madeWith(shoeParts.filter((x) => x.part !== "laces"))]
+  const onlyLaces = body.length ? laces.filter((m) => m !== "leather" && !body.includes(m)) : []
+  const named = [...new Set([...materialNames(d.material), ...body, ...laces, ...leatherIn(p)])].filter((m) => !onlyLaces.includes(m)).sort()
   // Lining, trim and the like count too. Sewing thread doesn't.
-  const others = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread").flatMap((x) => list(x.percentages))
+  const parts = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread")
+  const others = [...parts, ...shoeParts.filter((x) => x.part !== "laces").map((x) => ({ part: x.part, percentages: x.materials }))]
+  const otherText = others.flatMap((x) => list(x.percentages))
   const partly = list(d.material_percentages).length > 0
   const said = partly ? [] : saidAll(`${p.name} ; ${text(d.materials)}`)
   const all = partly
     ? madeOf([d.materials, d.material].flat(), d.material_percentages, others)
-    : said.length && fibers(stated(d.materials)).every((k) => said.includes(k)) && [...said, ...others.flatMap((s) => fibersIn(s.toLowerCase()))]
+    : said.length && fibers(stated(d.materials)).every((k) => said.includes(k)) && !others.map(partFibers).includes(null) && [...said, ...others.flatMap(partFibers)]
   const found = all && [...new Set([...all, ...named])].sort()
-  const disagrees = !!found && found.some((m) => isCloth(m, p.category)) && nameDisagrees(p.name, found)
+  const disagrees = !!found && found.some((m) => isCloth(m, p.category)) && nameDisagrees(p.name, found, parts.some((x) => /lining/i.test(x.part)))
   const whole = disagrees ? null : found
   // Percentages that leave something out still name some of the materials.
-  const o = found || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named)
+  const o = found || (partly ? [...new Set([...named, ...fibersIn(text([...list(d.material_percentages), ...otherText]).toLowerCase())])].sort() : named)
   const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
@@ -239,7 +256,7 @@ export function valuesRecord(p) {
     o, ox: whole ? 1 : partly || disagrees || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: kind(p), f: facets(p), y: launched(d.brand_launched),
-    sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), [list(d.material_percentages), others].flat()) || null,
+    sy: hasSynthetic([d.materials, d.material].flat().filter((m) => m && !onlyLaces.includes(materialNames(m)[0])), [...list(d.material_percentages), ...otherText]) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
   if (p.main) record.m = p.main // the listed product this one belongs to

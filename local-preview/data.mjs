@@ -178,7 +178,7 @@ const DETAIL_FIELDS = new Set([
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
-   free_of versions other_part_materials
+   free_of versions other_part_materials shoe_materials shoe_size_scale
    testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
 ])
 
@@ -258,7 +258,7 @@ const GROUPS = {
 const NAME_FIXES = [
   ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
   ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
-  ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt)s?\b/],
+  ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt|bralette)s?\b|\bpants\b|\bslip dress|\bhipster\b/],
   ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
 ]
 export function grouped(groups, own, name = "") {
