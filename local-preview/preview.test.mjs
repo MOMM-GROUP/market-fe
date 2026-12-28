@@ -351,3 +351,28 @@ test("a close product name is only a possible match", () => {
   assert.equal(refills.possibleMatches[0].close_name, true)
   assert.equal(valuesRecord(refills).e, undefined)
 })
+
+test("reads shoe parts, kinds and size charts, and leaves laces and care out of the shoe filters", () => {
+  const shoe = (details, name = "Shoe") => valuesRecord({ id: "1", name, category: "Shoes", currency: "USD", shops: [], certifications: [], productCertifications: [], images: [], details })
+  const parts = [{ part: "upper", materials: ["canvas"] }, { part: "lining", materials: ["shearling or sheepskin"] }, { part: "laces", materials: ["cotton"] }]
+  assert.deepEqual(shoe({ material: ["canvas", "cotton"], shoe_materials: parts }).o, ["canvas", "leather"])
+  assert.deepEqual(shoe({ material: ["cotton"], shoe_materials: [parts[2]] }, "Flat Laces").o, ["cotton"])
+  assert.equal(shoe({ material_percentages: ["100% Cotton"], shoe_materials: [{ part: "sole", materials: ["rubber"] }] }).ox, 0)
+  assert.deepEqual(shoe({ shoe_type: ["boots"], shoe_size: ["7"], shoe_size_scale: "US men's" }).f, { shoe_type: ["Boots"], shoe_size: ["Men’s US 7"] })
+  assert.deepEqual(shoe({ shoe_size: ["7"], shoe_size_scale: "US unisex", gender_or_audience: ["women"] }).f.shoe_size, ["US 7"])
+  assert.equal(shoe({ shoe_type: ["insoles and parts"], shoe_size: ["7"], shoe_width: ["Wide"] }, "Insoles").f, undefined)
+  assert.equal(shoe({ sizes_available: ["7"] }, "Leather Shoelaces").f, undefined)
+  assert.deepEqual(shoe({ shoe_type: ["insoles and parts"], sizes_available: ["7"] }, "Nudu Heel Strap Sandal - Lady Bug").f, { shoe_type: ["Sandals"], shoe_size: ["US 7"] })
+  assert.deepEqual(shoe({}, "Cowhide Moccasins - Tan").f, { shoe_type: ["Moccasins"] })
+  assert.deepEqual(["M", "W", "D (standard)", "D (wide)", "C (narrow)", "EE (Wide)", "Double wide"].map((w) => shoe({ shoe_width: [w] }).f.shoe_width[0]), ["Medium", "Wide", "D (men’s medium)", "D (women’s wide)", "C", "EE (men’s wide)", "Double wide"])
+})
+
+test("a lining without percentages keeps an item out of \"only cotton\"", () => {
+  const ox = (percentages, details = { material_percentages: ["100% Cotton"] }, name = "Jacket") =>
+    valuesRecord({ id: "1", name, category: "Clothing", shops: [], certifications: [], productCertifications: [], images: [], details: { ...details, other_part_materials: percentages && [{ part: "lining", percentages }] } }).ox
+  const words = { material: ["cotton"], materials: "100% cotton" }
+  for (const lining of [["fleece"], ["flannel"], ["cotton"], ["60% Cotton"], ["100% cotton", "fleece"]]) for (const d of [undefined, words]) assert.equal(ox(lining, d), 0, lining[0])
+  for (const d of [undefined, words]) assert.equal(ox(["100% cotton"], d), 1)
+  assert.equal(ox(undefined, undefined, "Flannel-Lined Jean"), 0)
+  assert.equal(ox(undefined, undefined, "Unlined Jacket"), 1)
+})
