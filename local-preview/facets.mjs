@@ -183,7 +183,7 @@ const NAMED = [
   ["boat shoes", "boat shoe"], ["sandals", "sandal|slide|huarache"], ["loafers", "loafer"], ["sneakers", "sneaker"], ["oxfords", "oxford"], ["moccasins", "moccasin"],
   ["clogs and mules", "clog|mule"], ["slippers", "slipper"], ["heels", "pump|heel"], ["flats", "flat"], ["boots", "boot"],
 ].map(([kind, words]) => [kind, new RegExp(`\\b(?:${words})s?(?=$| - | ?[:|(,])`, "i")])
-const isShoe = (p) => {
+export const isShoe = (p) => {
   const types = shoeTypes(p)
   return types.length ? !types.every((t) => EXTRAS.test(t)) : !EXTRA_NAME.test(p.name)
 }

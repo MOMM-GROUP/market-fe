@@ -376,3 +376,19 @@ test("a lining without percentages keeps an item out of \"only cotton\"", () => 
   assert.equal(ox(undefined, undefined, "Flannel-Lined Jean"), 0)
   assert.equal(ox(undefined, undefined, "Unlined Jacket"), 1)
 })
+
+test("a shoe with no stated upper is marked, because it could be leather", () => {
+  const nu = (name, details, category = "Shoes") => valuesRecord({ id: "1", name, category, shops: [], certifications: [], productCertifications: [], images: [], details }).nu
+  const sole = [{ part: "sole", materials: ["rubber"] }]
+  assert.equal(nu("Casco Derby", { material: ["rubber"], shoe_materials: sole, material_percentages: ["100% natural rubber"] }), 1)
+  assert.equal(nu("Zephyr / Oxford", { material: ["wood"] }), 1)
+  assert.equal(nu("Midnight Moc Toe", { material_percentages: ["100% Cotton"] }), 1)
+  assert.equal(nu("Penny", { material: ["leather"], shoe_materials: sole }), undefined)
+  assert.equal(nu("Court Sneaker", { material: ["knit"], shoe_materials: [{ part: "upper", materials: ["knit"] }] }), undefined)
+  assert.equal(nu("Booties", { material: ["wool"], materials: "Wool" }), undefined)
+  assert.equal(nu("Deck Shoe", { material: ["canvas"], materials: "Canvas upper and rubber sole.\nSpot clean only." }), undefined)
+  assert.equal(nu("Chunky Loafers", { material: ["rubber"], claims: ["vegan"] }), undefined)
+  assert.equal(nu("Merino Moccasin", { material: ["wool"] }), undefined)
+  assert.equal(nu("Oval athletic laces", { material: ["cotton"] }), undefined)
+  assert.equal(nu("Tee", { material: ["cotton"] }, "Clothing"), undefined)
+})
