@@ -18,7 +18,7 @@ import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useAuth } from "@/context/AuthContext"
 
-export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
+export function Navbar() {
   const { user, profile, loading, setCartCount } = useAuth()
   const [searchQuery, setSearchQuery] = useState("")
   const router = useRouter()
@@ -89,12 +89,13 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
           </nav>
         </div>
 
-        {user && profile?.role !== "vendor" && hasAccess && (
-          <form onSubmit={handleSearch} className="flex-1 max-w-md mx-6">
+        {profile?.role !== "vendor" && (
+          <form onSubmit={handleSearch} className="hidden lg:block flex-1 max-w-md mx-6">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
               <Input
                 placeholder="Search products..."
+                aria-label="Search products"
                 className="pl-10 pr-10 w-full bg-muted/50 border-0 focus:bg-background focus:ring-2 focus:ring-primary/20"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -115,14 +116,12 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
         )}
 
         <div className="flex items-center space-x-4">
-          {user && profile?.role !== "vendor" && (
-            <>
-              <Link href="/favorites">
-                <Button variant="ghost" size="icon" className="hover:bg-primary/10">
-                  <Heart className="h-5 w-5" />
-                </Button>
+          {profile?.role !== "vendor" && (
+            <Button asChild variant="ghost" size="icon" className="hover:bg-primary/10">
+              <Link href="/favorites" aria-label="Favorites">
+                <Heart className="h-5 w-5" />
               </Link>
-            </>
+            </Button>
           )}
 
           {user && profile ? (
@@ -201,8 +200,8 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
               <Link href="/auth/login">
                 <Button variant="outline">Sign In</Button>
               </Link>
-              <Link href="/early-access">
-                <Button className="bg-primary hover:bg-primary/90">Join Now</Button>
+              <Link href="/auth/register" className="hidden sm:block">
+                <Button className="bg-primary hover:bg-primary/90">Create account</Button>
               </Link>
             </>
           )}

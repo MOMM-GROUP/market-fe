@@ -165,6 +165,11 @@ export default function ProfilePage() {
                     My Favorites
                   </Button>
                 </Link>
+                <Link href="/shopping-profile" className="block">
+                  <Button variant="outline" className="w-full justify-start bg-transparent">
+                    My Shopping Profile
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
           </div>

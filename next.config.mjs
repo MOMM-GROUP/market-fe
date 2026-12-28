@@ -8,6 +8,7 @@ const nextConfig = {
         destination: "/products",
         permanent: false,
       })),
+      { source: "/categories", destination: "/products", permanent: false },
       { source: "/vendors/browse", destination: "/vendors", permanent: false },
       { source: "/certifications", destination: "/how-we-check", permanent: false },
       { source: "/certifications/:path*", destination: "/how-we-check", permanent: false },
