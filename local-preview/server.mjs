@@ -18,7 +18,7 @@ function savedPhoto(number) {
   return ext ? { file: path.join(PHOTO_DIR, `${number}.${ext}`), type: PHOTO_TYPES[ext] } : null
 }
 function images(p) {
-  const number = p.id.slice(p.id.lastIndexOf(":") + 1)
+  const number = p.uid.slice(p.uid.lastIndexOf(":") + 1)
   return p.from === "Sustaimarket" && savedPhoto(number) ? [`/photo/${number}`, ...p.images.slice(1)] : p.images
 }
 const page = fs.readFileSync(new URL("./public/index.html", import.meta.url))
@@ -76,7 +76,7 @@ export function createServer(store, port) {
       const p = byId.get(q.get("id"))
       if (!p) return json({ error: "Not found" }, 404)
       // Where a product came from stays in the database but isn't shown to visitors.
-      const { search, from, ...rest } = p
+      const { search, from, uid, ...rest } = p
       if (from === "Sustaimarket") Object.assign(rest, { url: null, noShopLink: true })
       return json({ ...rest, images: images(p), certifications: p.certifications.map((c) => ({ ...c, label: certName(c) })) })
     }

@@ -1,4 +1,5 @@
 // Loads the catalog once at start, from Supabase or from the export files on this computer.
+import crypto from "node:crypto"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
@@ -211,13 +212,16 @@ export function build(raw) {
     const site = p.product_uid.slice(0, p.product_uid.lastIndexOf(":"))
     const sustaimarket = /sustaimarket/i.test(site) || /sustaimarket/i.test(p.source || "")
     const out = {
-      id: p.product_uid,
+      // A neutral id, so page addresses don't show where a product came from.
+      id: crypto.createHash("sha256").update(p.product_uid).digest("hex").slice(0, 16),
+      uid: p.product_uid,
       name: p.name || "Untitled product",
       brand: resold ? brandName(p.maker) : brandName(p.brand),
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
       category: category(p.product_type, p.name),
-      price: p.price == null || p.price === "" ? null : Number(p.price),
+      // Sustaimarket is closing and gives no currency, so its prices would mislead.
+      price: sustaimarket || p.price == null || p.price === "" ? null : Number(p.price),
       currency: p.currency || null,
       available: p.available,
       url: p.source_url,

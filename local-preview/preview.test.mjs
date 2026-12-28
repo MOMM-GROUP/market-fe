@@ -28,8 +28,10 @@ const store = build({
   ],
 })
 
+const get = (productUid) => store.products.find((p) => p.uid === productUid)
+
 test("joins details and brand certifications, and drops unlisted fields", () => {
-  const p = store.byId.get(uid)
+  const p = get(uid)
   assert.deepEqual(p.details, { claims: ["vegan", "organic"], made_in: "Canada" })
   assert.deepEqual(p.certifications.map((c) => c.certification), ["B Corp"])
   assert.equal(p.brand, "Example")
@@ -74,12 +76,19 @@ test("puts products in the narrowest matching category", () => {
 })
 
 test("never shows a shop's certification on another maker's product", () => {
-  const p = store.byId.get("example.com:3")
+  const p = get("example.com:3")
   assert.deepEqual([p.brand, p.soldBy, p.certifications], ["Maker Co", "Example", []])
 })
 
 test("keeps name-only matches apart from certifications", () => {
-  const p = store.byId.get("sustaimarket.com:2")
+  const p = get("sustaimarket.com:2")
   assert.deepEqual(p.certifications, [])
   assert.deepEqual(p.possibleMatches.map((c) => c.certification), ["B Corp"])
+})
+
+test("doesn't reveal a product's origin in its id or show a price without a currency", () => {
+  const p = get("sustaimarket.com:2")
+  assert.match(p.id, /^[0-9a-f]{16}$/)
+  assert.equal(p.price, null)
+  assert.equal(store.byId.size, store.products.length)
 })
