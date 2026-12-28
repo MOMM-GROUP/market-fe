@@ -1385,6 +1385,7 @@ const FIELDS = {
   materials: "Materials",
   material: "Main materials",
   material_percentages: "What it’s made of",
+  other_part_materials: "Other parts",
   fabric_weight: "Fabric weight",
   origin_claim: "Where it’s made",
   place_of_sourcing: "Sourced from",
@@ -1447,14 +1448,20 @@ const FIELDS = {
   iso_standards: "ISO standards named",
   barcode: "Barcode",
 }
+const PART = { "other color": "In another color", other: "Another part" }
 const fieldText = (k, v) =>
   k === "origin_claim"
     ? "“" + v + "”"
-    : /recyclable|refillable/.test(k)
-      ? "Yes, says the brand"
-      : /_safe$|leakproof|insulated|induction/.test(k)
-        ? cap(String(v))
-        : plainText(v)
+    : k === "other_part_materials"
+      ? [v]
+          .flat()
+          .map((x) => `${PART[x.part] || cap(x.part)}: ${plainText(x.percentages)}`)
+          .join("\n")
+      : /recyclable|refillable/.test(k)
+        ? "Yes, says the brand"
+        : /_safe$|leakproof|insulated|induction/.test(k)
+          ? cap(String(v))
+          : plainText(v)
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 // Amounts are kept as { inches: 5, original: '5" wide' }, so the listing's own words are shown.
 const plainText = (v) =>

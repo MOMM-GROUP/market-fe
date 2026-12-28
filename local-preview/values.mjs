@@ -49,10 +49,15 @@ export function colors(name, stated) {
 
 const FIBERS = [
   ["cotton", /cotton/], ["silk", /\bsilk/], ["wool", /\bwool/], ["linen", /linen|flax/], ["hemp", /hemp/],
-  ["bamboo", /bamboo/], ["viscose, modal or lyocell", /lyocell|tencel|modal|viscose|rayon/], ["polyester", /polyester/],
-  ["nylon", /nylon|polyamide/], ["elastane", /elastane|spandex|lycra/], ["silicone", /silicone/],
+  ["bamboo", /bamboo/], ["viscose, modal or lyocell", /lyocell|tencel|modal|viscose|rayon/], ["polyester", /polyester|\bpoly\b/],
+  ["nylon", /nylon|polyamide/], ["elastane", /elastane|spandex|lycra|\belastic\b/], ["silicone", /silicone/],
   ["wood", /\bwood(?!.*pulp)|timber/], ["steel", /stainless/], ["glass", /\bglass/],
   ["plastic", /plastic(?![- ]free)|polypropylene|\btpe\b|\bpet\b/],
+]
+// Words that also mean other things in a sentence ("button down"), so they only count next to a percentage.
+const BESIDE_PERCENT = [
+  ["acrylic", /acrylic/], ["alpaca", /alpaca/], ["cashmere", /cashmere/], ["down", /\bdown\b/], ["leather", /leather|shearling|suede/],
+  ["bison", /bison(?! down)/], ["ramie", /ramie/], ["olefin", /olefin/], ["polyurethane", /polyurethane/],
 ]
 // A plain material name from the collected list: "organic cotton" and "recycled cotton" are both cotton.
 const plainMaterial = (m) => {
@@ -67,6 +72,7 @@ const stated = (materials, percentages) =>
     .toLowerCase()
     .replace(/packaging:.*|free (?:of|from)[^.;\n]*|(silicone|plastic|latex|polyester|nylon)[- ]free/g, "")
 const fibers = (s) => FIBERS.filter(([, re]) => re.test(s)).map(([k]) => k)
+const fibersIn = (share) => [...FIBERS, ...BESIDE_PERCENT].filter(([, re]) => re.test(share)).map(([k]) => k)
 // Shell and lining are often listed one after the other, so each part has to reach 100 by itself.
 function addsUp(shares) {
   let sum = 0
@@ -78,13 +84,16 @@ function addsUp(shares) {
   return sum >= 99
 }
 // Everything a product is made of, or null unless the percentages cover all of it and no other material is named.
-export function madeOf(materials, percentages) {
+// others: the percentages of its lining, trim and so on.
+export function madeOf(materials, percentages, others = []) {
   const parts = list(percentages).flatMap((s) => s.toLowerCase().split(/[,;/|&+]/)).filter((s) => /\d\s*%/.test(s))
-  if (!addsUp(parts.map((s) => Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]))) || parts.some((s) => fibers(s).length !== 1)) return null
-  const known = new Set(parts.flatMap(fibers))
+  if (!addsUp(parts.map((s) => Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)[1]))) || parts.some((s) => fibersIn(s).length !== 1)) return null
+  const more = others.map((s) => fibersIn(s.toLowerCase()))
+  if (more.some((f) => !f.length)) return null
+  const known = new Set([...parts.flatMap(fibersIn), ...more.flat()])
   return fibers(stated(materials, percentages)).every((k) => known.has(k)) ? [...known].sort() : null
 }
-const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane/
+const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane|olefin|\d%\s*poly\b/
 export const hasSynthetic = (materials, percentages) => SYNTHETIC.test(stated(materials, percentages))
 
 // These are about one product, so a company-wide record never counts for them.
@@ -173,10 +182,13 @@ export function valuesRecord(p) {
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
   const claims = trueClaims([...new Set([...stated, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
-  const whole = madeOf([d.materials, d.material].flat(), d.material_percentages)
+  const named = materialNames(d.material)
+  // Lining, trim and the like count too. Sewing thread doesn't.
+  const others = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread").flatMap((x) => list(x.percentages))
+  const all = madeOf([d.materials, d.material].flat(), d.material_percentages, others)
+  const whole = all && [...new Set([...all, ...named])].sort()
   // Percentages that leave something out still name some of the materials.
   const partly = !whole && list(d.material_percentages).length > 0
-  const named = materialNames(d.material)
   const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
@@ -186,10 +198,10 @@ export function valuesRecord(p) {
     k: palette.slice(0, 8), kx: [...new Set(palette.slice(8).map(([, hex]) => hex))],
     cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
     // ox: 1 when the percentages cover everything it is made of, 0 when they don't add up. Otherwise o is what the listing names.
-    o: whole || (partly ? [...new Set([...named, ...fibers(text(d.material_percentages).toLowerCase())])].sort() : named), ox: whole ? 1 : partly ? 0 : null, r: rating(d.rating),
+    o: whole || (partly ? [...new Set([...named, ...fibersIn(text([list(d.material_percentages), others].flat()).toLowerCase())])].sort() : named), ox: whole ? 1 : partly ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
     i: text(d.ingredients), t: p.type, f: facets(p), y: launched(d.brand_launched),
-    sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), d.material_percentages) || null,
+    sy: hasSynthetic([d.materials, d.material].flat().filter(Boolean), [list(d.material_percentages), others].flat()) || null,
     sh: [...new Set(p.shops.map((s) => s.seller_type))],
   }
   if (p.main) record.m = p.main // the listed product this one belongs to
