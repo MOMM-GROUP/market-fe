@@ -1407,6 +1407,21 @@ const FIELDS = {
   material_percentages: "What it’s made of",
   other_part_materials: "Other parts",
   shoe_materials: "Parts of the shoe",
+  part_materials: "What each part is made of",
+  fill: "Filling",
+  wood_type: "Wood",
+  weave: "Weave",
+  mattress_type: "Kind of mattress",
+  mattress_height: "Mattress height",
+  rug_construction: "How the rug is made",
+  pile_height: "Pile height",
+  wax_type: "Wax",
+  wick: "Wick",
+  scent_notes: "Scent notes",
+  bulb_base: "Bulb base",
+  max_watts: "Most watts",
+  lumens: "Brightness in lumens",
+  location_rating: "Safe in damp or wet places",
   fabric_weight: "Fabric weight",
   origin_claim: "Where it’s made",
   place_of_sourcing: "Sourced from",
@@ -1473,7 +1488,7 @@ const PART = { "other color": "In another color", other: "Another part" }
 const fieldText = (k, v) =>
   k === "origin_claim"
     ? "“" + v + "”"
-    : k === "other_part_materials" || k === "shoe_materials"
+    : k === "other_part_materials" || k === "shoe_materials" || k === "part_materials"
       ? [v]
           .flat()
           .map((x) => `${PART[x.part] || cap(x.part)}: ${plainText(x.percentages || x.materials)}`)

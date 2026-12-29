@@ -1,5 +1,6 @@
 // Turns a catalog product into the short record the values map, quiz and filters use.
 import { facets, isShoe } from "./facets.mjs"
+import { HOME_CATEGORIES, homeKind } from "./home.mjs"
 
 // Which evidence counts for what is in public/rules.js. This file only decides which evidence a product has.
 
@@ -60,8 +61,13 @@ const BESIDE_PERCENT = [
   ["bison", /bison(?! down)/], ["ramie", /ramie/], ["olefin", /olefin/], ["polyurethane", /polyurethane/],
 ]
 // A plain material name from the collected list: "organic cotton" and "recycled cotton" are both cotton.
+const WOODS = /^(?:(?:hard|mango|engineered) ?wood|wood|(?:(?:white|red|dark) )?oak|walnut|cherry|maple|ash|teak|birch|beech|mahogany|pine|poplar|accoya|plywood)$/
 const plainMaterial = (m) => {
-  const s = m.toLowerCase().replace(/^(organic|recycled|reclaimed|merino|natural) /, "")
+  const s = m.toLowerCase().replace(/^((organic|certified|recycled|reclaimed|merino|natural|new|virgin|solid|powder[- ]coated|brushed|galvanized|blown|tempered|high-density) )+/, "")
+  if (WOODS.test(s)) return "wood"
+  if (/^aluminium$/.test(s)) return "aluminum"
+  if (s === "memory foam") return "foam"
+  if (s === "feather and down" || s === "feather") return "down"
   if (/bamboo/.test(s)) return "bamboo"
   if (/^(suede|nubuck|cowhide|deerskin|horsehide|sheepskin|shearling|shearling or sheepskin|(full|top)[- ]grain leather)$/.test(s)) return "leather"
   if (/^(viscose|modal|lyocell)$/.test(s)) return "viscose, modal or lyocell"
@@ -109,7 +115,7 @@ const ALL_OF = new RegExp(`(?:\\b100 ?% (?:(?:${KINDS})[ -]){0,4}|\\b(?:all|pure
 const saidAll = (s) => [...new Set([...s.matchAll(ALL_OF)].flatMap((m) => fibersIn(m[1].toLowerCase())))]
 // Cloth is often a blend, so its name alone doesn't say what else is in it. Bamboo is also a wood, so it only counts in clothes.
 const CLOTH = new Set(["cotton", "linen", "hemp", "wool", "silk", "viscose, modal or lyocell", "polyester", "nylon", "elastane", "acrylic", "cashmere", "alpaca"])
-const isCloth = (m, category) => CLOTH.has(m) || (m === "bamboo" && /^(Clothing|Shoes|Baby and kids|Period and intimate care)$/.test(category))
+const isCloth = (m, category) => CLOTH.has(m) || (m === "bamboo" && /^(Clothing|Shoes|Baby and kids|Period and intimate care|Bedding and mattresses)$/.test(category))
 const SYNTHETIC = /polyester|nylon|polyamide|acrylic|elastane|spandex|lycra|polypropylene|polyurethane|olefin|\d%\s*poly\b/
 export const hasSynthetic = (materials, percentages) => SYNTHETIC.test(stated(materials, percentages))
 
@@ -196,7 +202,11 @@ const COUNTRY = { US: "United States", USA: "United States", England: "United Ki
 // The shop's own label, for "Kind of product". In clothing, "Kind of clothing" does this better.
 // Labels about a sale, a season or a set say nothing about what the product is.
 const NOT_A_KIND = /\b(sale|clearance|past season|outlet|wholesale|bfcm|vault|discontinued|promotional|gwp|limited edition|one of a kind|vintage finds|collections?|(tiktok|preset|custom|value) bundle|bundle (pack|& save)|gift ?cards?)\b|^(new|extra|all|default|adults?|single|seconds?|accessor(y|ies)|bundles?|other)$/i
-function kind({ category, type }) {
+// In the home categories shops name lines after places and people ("Lacuna"), so the kind is read from the name.
+function kind({ category, type, name }) {
+  const home = [...HOME_CATEGORIES, "Kitchen and dining"].includes(category) && homeKind(name, type)
+  if (home && home.category === category) return home.kind
+  if (HOME_CATEGORIES.includes(category)) return null
   if (!type || category === "Clothing" || NOT_A_KIND.test(type)) return null
   // "JEWELRY", "jewelry" and "Jewelry" are one label.
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()
@@ -229,6 +239,27 @@ function upperUnknown({ name, details: d }) {
   return !/\bupper/i.test(said) && (parts.length > 0 || !/^(?:[\w%-]+ ?){1,4}$/.test(said))
 }
 
+const STUFFED = /^(?:Mattresses|Mattress toppers and pads|Pillows|Duvets and comforters|Bed bases|Pet beds|Throw pillows and cushions)$/
+const isStuffed = (p) =>
+  /^(?:Furniture|Lighting)$/.test(p.category) ||
+  (HOME_CATEGORIES.includes(p.category) && /\b(?:stand|rack|weighted|down alternative|recycled fill)\b/i.test(p.name)) ||
+  ([...HOME_CATEGORIES, "Pets", "Baby and kids"].includes(p.category) && STUFFED.test(homeKind(p.name, p.type)?.kind || "") && !/\b(?:cover|case|protector|protection|sock|top)s?\b/i.test(p.name))
+
+// What covers a sofa or a chair: every fabric or leather its seat or cover comes in.
+function upholstery({ category, details: d }, parts, pieces) {
+  if (category !== "Furniture") return null
+  const covers = [
+    ...parts.filter((x) => /fabric|upholstery|cover/i.test(x.part)).flatMap((x) => {
+      const shares = list(x.percentages).map((s) => [Number(/(\d+(?:\.\d+)?)\s*%/.exec(s)?.[1] ?? 100), fibersIn(s.toLowerCase())])
+      // A fabric goes by its main fibers: 5% linen doesn't make it linen.
+      return shares.filter(([n]) => n >= 30).flatMap(([, f]) => f)
+    }),
+    ...pieces.filter((x) => /upholstery|cover|cushion/i.test(x.part)).flatMap((x) => materialNames(x.materials)),
+    ...list(d.finish).filter((s) => /^fabric:/i.test(s)).flatMap((s) => (/leather/i.test(s) ? ["leather"] : /velvet/i.test(s) ? ["velvet"] : [])),
+  ].filter((m) => isCloth(m, "Clothing") || /^(leather|vegan leather|velvet|olefin|polypropylene|hemp|jute)$/.test(m))
+  return covers.length ? { upholstery: [...new Set(covers)].map((m) => m[0].toUpperCase() + m.slice(1)) } : null
+}
+
 export function valuesRecord(p) {
   const d = p.details
   const claimed = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
@@ -240,21 +271,34 @@ export function valuesRecord(p) {
   const madeWith = (parts) => materialNames(parts.flatMap((x) => list(x.materials)))
   const [laces, body] = [madeWith(shoeParts.filter((x) => x.part === "laces")), madeWith(shoeParts.filter((x) => x.part !== "laces"))]
   const onlyLaces = body.length ? laces.filter((m) => m !== "leather" && !body.includes(m)) : []
-  const named = [...new Set([...materialNames(d.material), ...body, ...laces, ...leatherIn(p)])].filter((m) => !onlyLaces.includes(m)).sort()
+  // A candle's cotton is only its wick, which has its own filter.
+  const isCandle = p.category === "Fragrance and candles" && (d.wax_type || (/\bcandles?\b/i.test(p.name) && !/\bholders?\b/i.test(p.name)) || homeKind(p.name, p.type)?.kind === "Candles")
+  const notWick = (m) => !(isCandle && /^(?:cotton|hemp|wood)$/.test(m))
+  // The frame, legs and cover of furniture.
+  const pieces = [d.part_materials ?? []].flat()
+  const named = [...new Set([...materialNames(d.material), ...body, ...laces, ...madeWith(pieces), ...materialNames(d.fill), ...leatherIn(p)])].filter((m) => !onlyLaces.includes(m) && notWick(m)).sort()
   // Lining, trim and the like count too. Sewing thread doesn't.
   const parts = [d.other_part_materials ?? []].flat().filter((x) => x.part !== "thread")
-  const others = [...parts, ...shoeParts.filter((x) => x.part !== "laces").map((x) => ({ part: x.part, percentages: x.materials }))]
+  // A piece made of what the percentages already name adds nothing new.
+  const stuffing = parts.some((x) => /filling/i.test(x.part)) ? [] : list(d.fill)
+  const inParts = materialNames(fibersIn(text(parts.flatMap((x) => list(x.percentages))).toLowerCase()))
+  const main = list(d.material_percentages).length ? materialNames(fibersIn(text(d.material_percentages).toLowerCase())) : saidAll(`${p.name} ; ${text(d.materials)}`)
+  const added = [...pieces, ...(stuffing.length ? [{ part: "filling", materials: stuffing }] : [])].filter((x) => materialNames(x.materials).some((m) => !main.includes(m) && !inParts.includes(m)))
+  const others = [...parts, ...added.map((x) => ({ part: x.part, percentages: x.materials })), ...shoeParts.filter((x) => x.part !== "laces").map((x) => ({ part: x.part, percentages: x.materials }))]
   const otherText = others.flatMap((x) => list(x.percentages))
   const partly = list(d.material_percentages).length > 0
   const said = partly ? [] : saidAll(`${p.name} ; ${text(d.materials)}`)
   const all = partly
     ? madeOf([d.materials, d.material].flat(), d.material_percentages, others)
     : said.length && fibers(stated(d.materials)).every((k) => said.includes(k)) && !others.map(partFibers).includes(null) && [...said, ...others.flatMap(partFibers)]
-  const found = all && [...new Set([...all, ...named])].sort()
+  const every = all ? [...new Set([...all, ...named])].filter(notWick).sort() : []
+  const found = every.length ? every : null
   const disagrees = !!found && found.some((m) => isCloth(m, p.category)) && nameDisagrees(p.name, found, parts.some((x) => /lining/i.test(x.part)))
-  const whole = disagrees ? null : found
+  // The percentages of a mattress, a pillow or a sofa are about its cover, unless the listing also says what is inside.
+  const hollow = !!found && found.some((m) => isCloth(m, p.category)) && isStuffed(p) && !(stuffing.length || parts.some((x) => /filling/i.test(x.part)))
+  const whole = disagrees || hollow ? null : found
   // Percentages that leave something out still name some of the materials.
-  const o = found || (partly ? [...new Set([...named, ...fibersIn(text([...list(d.material_percentages), ...otherText]).toLowerCase())])].sort() : named)
+  const o = found || (partly ? [...new Set([...named, ...fibersIn(text([...list(d.material_percentages), ...otherText]).toLowerCase())])].filter(notWick).sort() : named)
   const palette = colors(p.name, [...(list(d.colors_available).length ? list(d.colors_available) : list(d.color)), ...(d.versions || []).map((v) => v.name)])
   const record = {
     id: p.id, n: p.name, b: p.brand, by: p.soldBy, c: p.category,
@@ -264,9 +308,9 @@ export function valuesRecord(p) {
     k: palette.slice(0, 8), kx: [...new Set(palette.slice(8).map(([, hex]) => hex))],
     cf: list(d.color_family).map((c) => FAMILY[c] || c[0].toUpperCase() + c.slice(1)),
     // ox: 1 when the listing says what all of it is made of, 0 when other materials could be in it. Otherwise o is what the listing names.
-    o, ox: whole ? 1 : partly || disagrees || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
+    o, ox: whole ? 1 : partly || disagrees || hollow || o.some((m) => isCloth(m, p.category)) ? 0 : null, r: rating(d.rating),
     w: COUNTRY[d.made_in] || d.made_in, g: d.place_of_sourcing, pk: text(d.packaging_material).toLowerCase(), h: text(d.handmade_or_batch).toLowerCase(),
-    i: text(d.ingredients), t: kind(p), f: facets(p), y: launched(d.brand_launched),
+    i: text(d.ingredients), t: kind(p), f: { ...facets(p), ...upholstery(p, parts, pieces) }, y: launched(d.brand_launched),
     sy: hasSynthetic([d.materials, d.material].flat().filter((m) => m && !onlyLaces.includes(materialNames(m)[0])), [...list(d.material_percentages), ...otherText]) || null,
     nu: p.category === "Shoes" && o.length && !o.includes("leather") && isShoe(p) && upperUnknown(p) ? 1 : null, // its upper isn't stated
     sh: [...new Set(p.shops.map((s) => s.seller_type))],

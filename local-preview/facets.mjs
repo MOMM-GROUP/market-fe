@@ -62,6 +62,7 @@ const number = (re, text) => Number(re.exec(text)?.slice(1).find(Boolean)) || nu
 const inches = (v) => (v && typeof v === "object" && Number(v.inches) > 0 ? Number(v.inches) : null)
 
 const PERSONAL = new Set(["Bath and body", "Hair", "Face", "Sun care", "Shaving and beard", "Mouth care"])
+const HOME = new Set(["Furniture", "Bedding and mattresses", "Rugs", "Lighting", "Home and garden", "Fragrance and candles"])
 const SCENTED = new Set(["Bath and body", "Hair", "Face", "Sun care", "Shaving and beard", "Fragrance and candles", "Laundry and cleaning", "Pets", "Gifts and sets"])
 const EATEN = new Set(["Vitamins and wellness", "Food and drink", "Mouth care"])
 
@@ -84,7 +85,7 @@ function fromName(name, category) {
   if (is("Face", "Bath and body", "Sun care", "Makeup", "Shaving and beard")) out.skin_type = pickAll(SKIN, n)
   if (is("Hair")) out.hair_type = pickAll(HAIR, n)
   if (is("Vitamins and wellness", "Food and drink")) out.dietary = pickAll(DIET, n)
-  if (is("Home and garden", "Baby and kids") && /sheet|duvet|pillow|blanket|mattress|comforter|quilt|bed/.test(n)) out.bed_size = pickAll(BEDS, n)
+  if (is("Bedding and mattresses", "Home and garden", "Baby and kids", "Furniture") && /sheet|duvet|blanket|mattress|comforter|quilt|bed/.test(n)) out.bed_size = pickAll(BEDS, n)
   if (is("Kitchen and dining")) out.features = pickAll(FEATURES, n)
   if (is("Pets")) out.animal = pickAll(ANIMALS, n)
   if (is("Period and intimate care") && /tampon|pads?\b|liner|underwear|brief|napkin/.test(n)) out.absorbency = pickAll(ABSORB, n)
@@ -115,8 +116,8 @@ function fromName(name, category) {
 // Fields that hold one or more plain words. Each spelling that means the same thing is brought together in SAME.
 const WORDS = `gender_or_audience garment_type fit length sleeve neckline rise pattern shoe_type shoe_width occasion room bed_size firmness finish
   indoor_outdoor shape seats skin_type hair_type skin_concern shade form dietary roast animal life_stage pet_size diaper_size metal
-  stone coating ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
-export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time oven_max_temperature warranty".split(" ")]
+  wood_type weave wax_type wick fill mattress_type rug_construction bulb_base stone coating ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
+export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time oven_max_temperature warranty weight_capacity part_materials scent_notes".split(" ")]
 export const MEASURED = ["width", "depth", "height"]
 const YES = { dishwasher_safe: "Dishwasher safe", microwave_safe: "Microwave safe", oven_safe: "Oven safe", leakproof: "Leakproof", insulated: "Insulated", induction: "Works on induction" }
 export const COLLECTED_YES = Object.keys(YES)
@@ -133,6 +134,9 @@ const SAME = {
   bristle: same({ "Extra soft": "ultra soft, super soft" }),
   pet_size: same({ Small: "s", Medium: "m", Large: "l" }),
   finish: same({ "Dewy or glowy": "dewy, luminous", Shimmer: "glitter" }),
+  shape: same({ Rectangle: "rectangular, cross sewn rectangle, concentric rectangle, vertical stripe rectangle, runner" }),
+  mattress_type: same({ "Memory foam": "foam" }),
+  fill: same({ Down: "feather and down, feather", Cotton: "organic cotton", Latex: "natural latex", Foam: "memory foam", "Down alternative": "corn fiber, kapok" , Buckwheat: "buckwheat hulls" }),
   key_nutrients: same({ Probiotic: "probiotics", Prebiotic: "prebiotics", "Omega-3": "omega 3", "Vitamin D": "vitamin d, vitamin d3, vitamin d2", "Vitamin B complex": "b-complex" }),
 }
 // These are claims, and have their own filters.
@@ -141,6 +145,87 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1)
 const nutrient = (s) => cap(s).replace(/\b(dha|epa|gaba|5-htp)\b/i, (x) => x.toUpperCase()).replace(/^Vitamin ([a-z]\d*)$/, (_, x) => "Vitamin " + x.toUpperCase()).replace(/^Coq/, "CoQ")
 const diaper = (s) => (/^(nb|newborn)/i.test(s) ? "Newborn" : s.replace(/^(?:size )?(\d).*/i, "Size $1"))
 const WRITE = { phone_model: (s) => phone(s), shoe_width: (s) => width(s), key_nutrients: nutrient, diaper_size: diaper }
+// "Oak" finds white and red oak too.
+const wood = (v) => list(v).flatMap((w) => (/ oak$/i.test(w) ? ["Oak", cap(w)] : [cap(w)]))
+// Finishes come as paint codes and stain names: "100-Black", "M603-Marine Grade Brown", "Formaldehyde Free Natural".
+const HOME_FINISHES = [
+  ["Unfinished", /unfinished|untreated|raw brass|raw copper/], ["Oiled or waxed", /\boil(?!-| rubbed)(?:ed)?\b|\bwax/], ["Lacquered", /lacquer|urethane/],
+  ["Painted", /\bpaint/], ["Powder coated", /powder[- ]?coat/], ["Black", /\bblack\b|\bebony\b/], ["White", /\bwhite\b(?! (?:oak|gold))/], ["Gray", /\bgr[ae]y\b|graphite|slate/],
+  ["Brass or gold", /\bbrass|\bgold\b/], ["Bronze", /bronze/], ["Copper", /copper/], ["Nickel, steel or silver", /nickel|steel|galvanized|chrome|sterling|platinum|gunmetal|iron/],
+  ["Dark wood", /espresso|asbury|walnut|\bdark (?:oak|stain)|dark-stained|coffee|chocolate|mahogany|chestnut/], ["Natural wood", /\bnatural\b(?! iron)|\b(?:oak|ash|maple|cherry|birch|teak)\b(?! - wood)/],
+]
+const homeFinish = (v) => [...new Set(list(v).filter((s) => !/fabric|leather/i.test(s)).flatMap((s) => pickAll(HOME_FINISHES, s.toLowerCase().replace(/please note.*/, ""))))]
+
+// Bed sizes, which shops write in many ways: "Cal. King with Frost Cooling Cover", "TXL", "Full/Queen (96\"x96\")", "Eastern King".
+const BED_SIZES = [
+  ["California king", /\b(?:cal(?:ifornia)?|ca)\.?[ -]?king|\bck\b/], ["Split king", /split (?:cal\w*\.? )?k(?:ing)?\b/], ["Twin XL", /\btwin[ -]?xl\b|\btxl\b|\b(?:xl|extra long)[ -]twin/],
+  ["Crib", /\bcrib\b/], ["Toddler", /\btoddler\b/], ["Queen", /\bqueen\b|\bqn\b/], ["Full", /\bfull\b(?! size)|\bfull size\b|\bdouble\b/],
+  ["King", /\bking\b/], ["Twin", /\btwin\b|\bsingle\b/],
+]
+export function bedSizes(values) {
+  const found = new Set()
+  for (const v of values) {
+    let s = v.toLowerCase().replace(/with (?:king|standard) pillowcases?/, "").replace(/\ball (?:king|queen) sizes\b/, "")
+    if (/pillow|sham\b/.test(s)) continue
+    for (const [size, re] of BED_SIZES)
+      // What one size matched is taken out, so "Cal king" isn't a king too, and "King / Cal king" is both.
+      if (re.test(s)) found.add(size), (s = s.replace(new RegExp(re.source, "g"), " "))
+  }
+  return [...found]
+}
+// "Luxury firm" is what most mattress shops call medium firm. A split mattress has two.
+const FIRMNESS = [["Extra firm", /extra firm/], ["Medium firm", /med(?:ium)?[ -/]*firm|luxury firm/], ["Firm", /\bfirm\b/], ["Medium", /\bmed(?:ium)?\b/], ["Soft", /soft|plush/]]
+const firmness = (v) =>
+  list(v).flatMap((s) => {
+    const split = /split/i.test(s)
+    let rest = s.toLowerCase().replace(split ? /\// : /$^/, " , ")
+    return FIRMNESS.filter(([, re]) => re.test(rest) && ((rest = rest.replace(re, " ")), true)).map(([k]) => k)
+  })
+
+// A rug's sides in feet: "5'3\" x 7'6\"", "200x300 cm", "27\" x 9' Runner", "6 x 9'", "8' Round".
+export function rugFeet(text) {
+  const s = String(text).toLowerCase().replace(/[’′]/g, "'").replace(/[”″“]|''/g, '"')
+  const sides = s.split(/\s*[x×]\s*/)
+  const metric = /cm\b/.test(s) || /^\D*\d{3}\s*[x×]\s*\d{3}\D*$/.test(s)
+  const side = (part, other) => {
+    const [, feet, inch] = /(\d+(?:\.\d+)?)\s*(?:'|ft\b|feet\b)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|$|(?= )))?/.exec(part) || []
+    if (feet) return Number(feet) + Number(inch || 0) / 12
+    const n = Number(/(\d+(?:\.\d+)?)/.exec(part)?.[1])
+    if (!n) return null
+    if (metric) return n / 30.48
+    if (/"|\bin\b|inch/.test(part)) return n / 12
+    // "6 x 9'": the last side says which unit it is.
+    return /'|ft\b|feet/.test(other || "") ? n : /"|\bin\b|inch/.test(other || "") ? n / 12 : null
+  }
+  const found = sides.slice(0, 2).map((part, i) => side(part, sides[1 - i])).filter((n) => n > 0.9 && n < 45)
+  return sides.length > 2 || !found.length ? null : found.length === 2 || sides.length === 1 ? found.sort((a, b) => a - b) : null
+}
+const RUG_SIZES = [
+  [8, "Smaller than 3 x 5 ft"], [19, "About 3 x 5 ft"], [31, "About 4 x 6 ft"], [46, "About 5 x 8 ft"], [66, "About 6 x 9 ft"], [92, "About 8 x 10 ft"], [118, "About 9 x 12 ft"], [Infinity, "10 x 14 ft or larger"],
+]
+export function rugSize(text) {
+  const feet = rugFeet(text)
+  if (!feet) return null
+  const [a, b = a] = feet
+  if (b / a >= 2.3 && b >= 5) return "Runner"
+  if (b / a <= 1.05 && b >= 3) return range(b, [[4.6, "Round or square, up to 4 ft"], [6.9, "Round or square, 5 to 6 ft"], [8.9, "Round or square, 7 to 8 ft"], [Infinity, "Round or square, 9 ft or more"]])
+  // One number alone is a round rug, unless it is a mat's length.
+  return feet.length < 2 && !/round|square|octagon/i.test(text) && b < 3 ? null : range(a * b, RUG_SIZES)
+}
+
+// "66\"W x 19\"D x 49\"H", "Width: 33 in": the first of each, when the listing gives no separate width, depth and height.
+function fromDimensions(text) {
+  const out = {}
+  const s = String(text).replace(/[”″]/g, '"')
+  for (const [k, letter, word] of [["width", "W", "Width"], ["depth", "D", "Depth"], ["height", "H", "Height"]]) {
+    const m = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*("|in\\.?|inches|cm)?\\s*${letter}\\b|(?:^|[^a-z] ?)(?:${letter}|(?:overall |total )?${word})\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*("|in\\b|inches|cm)`, "i").exec(s)
+    const n = m && Number(m[1] || m[3])
+    const cm = m && (m[2] || m[4] || (/\bcm\b/.test(s) && !/"|\bin\b|inch/.test(s) ? "cm" : "")) === "cm"
+    if (n) out[k] = Math.round((cm ? n / 2.54 : n) * 100) / 100
+  }
+  return out
+}
+
 const phone = (s) => s.replace(/\b[a-z]/g, (c) => c.toUpperCase()).replace(/\bIphone/g, "iPhone").replace(/(\d)E\b/g, "$1e")
 function words(field, value) {
   return list(value)
@@ -224,6 +309,7 @@ const AMOUNTS = {
   oven_max_temperature: (v) => within(firstNumber(v), [[499, "Up to 499°F"], [599, "500 to 599°F"], [Infinity, "600°F and up"]]),
   warranty: (v) => good(list(v).map(promise)),
   heel_height: (v) => within(inner(v, "inches"), [[1, "Up to 1 inch"], [2, "1 to 2 inches"], [Infinity, "Over 2 inches"]]),
+  weight_capacity: (v) => within(inner(v, "pounds"), [[200, "Up to 200 lbs"], [299, "201 to 299 lbs"], [Infinity, "300 lbs or more"]]),
   inseam: (v) => good(inner(v, "inches")).map((n) => `${n} inches`),
   waist: (v) => good(inner(v, "inches")).map((n) => `${n} inches`),
   fluoride: (v) => list(v).map((x) => (/^no$/i.test(x) ? "No fluoride" : "With fluoride")),
@@ -260,6 +346,34 @@ export function facets(p) {
     // "9D" gives the width too.
     if (!out.shoe_width) put("shoe_width", good(list(d.sizes_available ?? d.shoe_size).map((v) => /^\d+(?:\.5)?\s*([A-E]{1,3})$/.exec(v)?.[1])).map(width))
   } else if (WORN.has(p.category)) put("clothing_size", sizes(wearSize, "sizes_available", "clothing_size", "size_group", "size"))
+  if (HOME.has(p.category)) {
+    const sized = ["sizes_available", "size", "bed_size"].map((f) => list(d[f]))
+    delete out.finish
+    put("finish", homeFinish(d.finish))
+    delete out.wood_type
+    put("wood_type", wood(d.wood_type))
+    delete out.firmness
+    put("firmness", firmness(d.firmness))
+    // A pillow or its case comes in king too, but fits no bed.
+    if (/pillow|\bsham|bolster/i.test(p.name) && !/sheet|duvet|quilt|comforter|bundle/i.test(p.name)) delete out.bed_size
+    else if (p.category === "Bedding and mattresses" || d.bed_size) {
+      const found = sized.map(bedSizes).find((s) => s.length)
+      if (found) out.bed_size = found
+      else if (out.bed_size) out.bed_size = bedSizes(out.bed_size)
+    }
+    if (p.category === "Rugs") {
+      const sizes = [...sized.slice(0, 2), list(d.dimensions)].map((v) => good(v.map(rugSize))).find((s) => s.length)
+      if (sizes) put("rug_size", sizes)
+      // Every size of a rug can have its own shape.
+      const shapes = [["Round", /round/], ["Oval", /oval/], ["Square", /square/], ["Octagon", /octagon/], ["Rectangle", /rect/]]
+      put("shape", [...new Set([...(out.shape || []).filter((s) => shapes.some(([k]) => k === s)), ...sized.slice(0, 2).flat().flatMap((s) => pickAll(shapes, s.toLowerCase()))])])
+    }
+    if (!out.scent) put("scent", pickAll(SCENTS, list(d.scent_notes).join(" ; ").toLowerCase()))
+    if (p.category === "Furniture" || p.category === "Lighting") {
+      const found = fromDimensions(d.dimensions || "")
+      for (const k of MEASURED) if (!inches(d[k]) && found[k]) out[k] = found[k]
+    }
+  }
   if (PERSONAL.has(p.category)) put("size_group", within(inner(d.volume, "fl_oz"), SIZES))
   const yes = Object.keys(YES).filter((k) => /^(true|yes)$/i.test(String(d[k]))).map((k) => YES[k])
   const no = Object.keys(YES).filter((k) => /^no$/i.test(String(d[k]))).map((k) => YES[k])
