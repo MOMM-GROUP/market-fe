@@ -176,13 +176,15 @@ function hit(p) {
   for (const c of S.cells) if (p.g2[c] >= S.proof) a.add(c.split("-")[1])
   return a
 }
+// A product can be more than one kind, such as collagen with a vitamin.
+const kinds = (p) => [p.t ?? []].flat()
 function test(p, skip) {
   if (!words.every((w) => p.low.includes(w))) return 0
   if (S.fav && !favs.has(p.id)) return 0
   if (S.cat.length && !S.cat.includes(p.c)) return 0
   if (S.brand.length && !S.brand.includes(p.b)) return 0
   if (skip !== "made" && S.made.length && !S.made.includes(p.w)) return 0
-  if (skip !== "type" && S.type.length && !S.type.includes(p.t)) return 0
+  if (skip !== "type" && S.type.length && !kinds(p).some((t) => S.type.includes(t))) return 0
   if (skip !== "rules" && S.prof && !S.fav && breaks(p)) return 0
   for (const k in S.facets) {
     if (skip === "facet:" + k) continue
@@ -622,7 +624,7 @@ function drawSide() {
       // Women’s, men’s and unisex sizes make a long list, so only those that fit the other filters show.
       .filter(([v, all]) => on.includes(v) || (k === "shoe_size" ? n.get(v) : all > 2 || ordered))
       .sort((a, b) => b[1] - a[1])
-      .slice(0, k === "shoe_size" ? 80 : ordered || k === "garment_type" ? 40 : 16)
+      .slice(0, k === "shoe_size" ? 80 : ordered || k === "garment_type" || k === "health_goal" ? 40 : 16)
       .sort((a, b) => (ordered ? sizeAt(a[0]) - sizeAt(b[0]) : 0))
     return grp(
       name,
@@ -646,7 +648,7 @@ function drawSide() {
               .join(""),
           )
         : "")
-  const types = S.cat.length ? top((p) => p.t, 40) : []
+  const types = S.cat.length ? topMany(kinds, 40) : []
   // A checkbox per value of one plain field ("of" gives a product's list of them), most common first.
   const checks = (k, values, of, found = tally(left(k), of)) => {
     return values
@@ -687,12 +689,7 @@ function drawSide() {
     when(S.made.includes(US) || some((p) => p.w === US), () =>
       box(`data-in="made" value="${US}"`, "usa", S.made.includes(US), "Made in the US", madeN.get(US) || 0),
     ) +
-    (types.length > 1
-      ? grp(
-          "Kind of product",
-          checks("type", types, (p) => [p.t]),
-        )
-      : "") +
+    (types.length > 1 ? grp("Kind of product", checks("type", types, kinds)) : "") +
     forCategory +
     (P.some((p) => p.y)
       ? `<label class="ck"><input type="checkbox" id="fresh"${S.fresh ? " checked" : ""}>Only brands launched in the last two years</label>`
@@ -1106,7 +1103,7 @@ function draw(keep) {
 function fitCategory() {
   const there = P.filter((p) => S.cat.includes(p.c)),
     keep = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => there.some((p) => p.f[k] != null)))
-  S.type = S.type.filter((t) => there.some((p) => p.t === t))
+  S.type = S.type.filter((t) => there.some((p) => kinds(p).includes(t)))
   S.facets = keep(S.facets)
   S.dims = keep(S.dims)
 }

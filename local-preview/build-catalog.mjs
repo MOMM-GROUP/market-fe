@@ -16,7 +16,7 @@ const NEVER = /sustaimarket|otterlist|"product_uid"|private_only/i
 const FIELDS = ["id", "name", "brand", "soldBy", "category", "type", "price", "currency", "available", "url", "date", "images", "details", "shops", "sizes"]
 
 // Used to sort products into filters, and not meant to be read.
-const INTERNAL = ["filter_group", "size_group"]
+const INTERNAL = ["filter_group", "size_group", "supplement_kind"]
 const slug = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 
 const shown = (list) =>
