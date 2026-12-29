@@ -5,6 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
+import { homeCategory } from "./home.mjs"
 import { mergeSizes } from "./sizes.mjs"
 import { colors } from "./values.mjs"
 
@@ -178,7 +179,7 @@ const DETAIL_FIELDS = new Set([
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
-   free_of versions other_part_materials shoe_materials shoe_size_scale
+   free_of versions other_part_materials shoe_materials shoe_size_scale mattress_height max_watts lumens location_rating pile_height
    testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
 ])
 
@@ -196,7 +197,7 @@ export const CATEGORY_RULES = [
   // Before food, so a coffee table is furniture.
   ["Furniture", /\b(sofa|couch|(arm|dining|office|lounge|accent|side) ?chair|(coffee|dining|side|end|bedside|console) table|desk|dresser|book(case|shelf)|nightstand|bed ?frame|headboard|ottoman|stool|furniture)s?\b(?!.*(clean|polish|wax|spray|book\b))/],
   ["Food and drink", /\btea\b|coffee|snack|\bfood items?\b|flour|spice|chocolate|baking|\bdough|cheese|honey|cereal|(?<!(body|cleansing|bath) )\bmilk\b(?! (bag|bath))|juice|seasoning/],
-  ["Fragrance and candles", /perfume|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
+  ["Fragrance and candles", /perfume|eau de parfum|cologne|fragrance(?!-free)|candle|aromatherapy|essential oil|diffuser|room.*(spray|mist)|linen.*spray|incense/],
   ["Kitchen and dining", /bottle|tumbler|\bmugs?\b|\bcups?\b|bowl|plate|cutlery|straws?\b|food (storage|wrap)|container|cookware|kitchen|toothpick|nut milk|mason jar|utensil/],
   ["Home and garden", /towel|sheet set|bed ?sheet|fitted sheet|pillow|blanket|bedding|curtain|rug\b|compost|\bbags?\b|toilet paper|gift wrap|fertilizer|seeds\b|garden|\btotes?\b|repellent|zero waste/],
   ["Hair", /\bhair|shampoo|conditioner|scalp|pomade|\bcurl|styling|detangl|heat protectant|dry shampoo/],
@@ -353,7 +354,10 @@ export function build(raw) {
       brand: resold ? brandName(p.maker) : brandName(p.brand),
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
-      category: grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || ""),
+      category: homeCategory(
+        grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || ""),
+        p.name || "", p.product_type, details.get(p.product_uid),
+      ),
       type: String(p.product_type || "").trim() || null,
       // Sustaimarket is closing and gives no currency, so its prices would mislead.
       // A price of 0 means it was missing, not free.

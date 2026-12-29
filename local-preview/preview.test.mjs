@@ -4,7 +4,8 @@ import assert from "node:assert/strict"
 import http from "node:http"
 import { build, category, grouped } from "./data.mjs"
 import { createServer } from "./server.mjs"
-import { facets, shoeSizes, wearSize } from "./facets.mjs"
+import { bedSizes, facets, rugSize, shoeSizes, wearSize } from "./facets.mjs"
+import { homeCategory, homeKind } from "./home.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
 
 const uid = "example.com:1"
@@ -391,4 +392,50 @@ test("a shoe with no stated upper is marked, because it could be leather", () =>
   assert.equal(nu("Merino Moccasin", { material: ["wool"] }), undefined)
   assert.equal(nu("Oval athletic laces", { material: ["cotton"] }), undefined)
   assert.equal(nu("Tee", { material: ["cotton"] }, "Clothing"), undefined)
+})
+
+test("home products get their kind and category from the name first", () => {
+  const at = (name, type = "", from = "Home and garden", details) => [homeCategory(from, name, type, details), homeKind(name, type)?.kind]
+  assert.deepEqual(at("Farmhouse Coffee Table | Dark Oak | Pond"), ["Furniture", "Coffee and side tables"])
+  assert.deepEqual(at("CH24 | Wishbone Chair", "", "Furniture"), ["Furniture", "Dining and side chairs"])
+  assert.deepEqual(at("Eiffel Floor Lamp | Cream | Single 1000"), ["Lighting", "Floor lamps"])
+  assert.deepEqual(at("Merus", "Lighting"), ["Lighting", undefined])
+  assert.deepEqual(at("Colorado - Merlot & Melissa", "Braided Rug"), ["Rugs", "Rugs"])
+  assert.deepEqual(at("Gingerbread | Soy Wax Melt"), ["Fragrance and candles", "Wax melts"])
+  assert.deepEqual(at("Helix Dawn", "Furniture > Beds & Accessories > Mattresses", "Furniture"), ["Bedding and mattresses", "Mattresses"])
+  assert.deepEqual(at("Organic Sateen Duvet Cover in Sand"), ["Bedding and mattresses", "Duvet covers"])
+  assert.equal(at("Bourbon & Honey Candle", "", "Food and drink")[0], "Fragrance and candles")
+  assert.equal(at("Large Cookie Sheet", "Bakeware", "Kitchen and dining")[0], "Kitchen and dining")
+  assert.equal(at("Fabric Softener Sheets", "", "Laundry and cleaning")[0], "Laundry and cleaning")
+  assert.equal(at("Seashell Autumn Quilt Phone Case", "Phone Case", "Phones and tech")[0], "Phones and tech")
+  assert.equal(at("Kids Dining Chair", "", "Baby and kids")[0], "Baby and kids")
+})
+
+test("bed and rug sizes from different shops read the same way", () => {
+  for (const s of ["Cal King", "California king", "Cal. King with Frost Cooling Cover", "CalKing", "CA King", "Cal-King"]) assert.deepEqual(bedSizes([s]), ["California king"], s)
+  for (const s of ["XL Twin", "TXL", "TwinXL", "Twin XL (60\"x96\")"]) assert.deepEqual(bedSizes([s]), ["Twin XL"], s)
+  assert.deepEqual(bedSizes(["King / Cal King"]).sort(), ["California king", "King"])
+  assert.deepEqual(bedSizes(["Full/Queen (96\"x96\")"]).sort(), ["Full", "Queen"])
+  assert.deepEqual(bedSizes(["Eastern King", "Split King (order 2 to make a set)", "Body Pillow - Queen"]), ["King", "Split king"])
+  const sizes = { "5' x 8'": "About 5 x 8 ft", "5'3\" x 7'6\"": "About 5 x 8 ft", "160x230 cm": "About 5 x 8 ft", "200x300 cm": "About 6 x 9 ft", "8' x 10'": "About 8 x 10 ft", "Oval 9' x 12'": "About 9 x 12 ft", "6 x 9'": "About 6 x 9 ft", "24\" x 36\"": "Smaller than 3 x 5 ft", "2'6\" x 8' Runner": "Runner", "8' Round": "Round or square, 7 to 8 ft", "12\" x 12\" x 7.5\"": null, Custom: null }
+  for (const [s, size] of Object.entries(sizes)) assert.equal(rugSize(s), size, s)
+})
+
+test("reads furniture, bedding and candle details", () => {
+  const read = (category, details, name = "Thing") => valuesRecord({ id: "1", name, category, shops: [], certifications: [], productCertifications: [], images: [], details })
+  assert.deepEqual(read("Furniture", { wood_type: ["white oak", "cherry"], finish: ["Formaldehyde Free Natural", "100-Black"], dimensions: 'Overall: 66.1"W x 19"D x 49"H' }).f,
+    { wood_type: ["Oak", "White oak", "Cherry"], finish: ["Natural wood", "Black"], width: 66.1, depth: 19, height: 49 })
+  assert.deepEqual(read("Furniture", { other_part_materials: [{ part: "fabric", percentages: ["95% wool", "5% nylon"] }], part_materials: [{ part: "frame", materials: ["hardwood"] }] }).f.upholstery, ["Wool"])
+  assert.deepEqual(read("Bedding and mattresses", { firmness: ["Internal Split, Plush/Med", "Luxury Firm", "Extra Firm"] }).f.firmness.sort(), ["Extra firm", "Medium", "Medium firm", "Soft"])
+  assert.equal(read("Bedding and mattresses", { sizes_available: ["King", "Queen"] }, "Latex Pillow").f, undefined)
+  const cotton = { material: ["cotton"], material_percentages: ["100% Cotton"] }
+  assert.equal(read("Bedding and mattresses", cotton, "Percale Sheet Set").ox, 1)
+  assert.equal(read("Bedding and mattresses", cotton, "Zenhaven Mattress").ox, 0)
+  assert.equal(read("Bedding and mattresses", { ...cotton, fill: ["natural latex"] }, "Sleep Pillow").ox, 0)
+  assert.equal(read("Bedding and mattresses", { ...cotton, other_part_materials: [{ part: "filling", percentages: ["100% Certified Organic Cotton"] }] }, "Mattress Topper").ox, 1)
+  assert.equal(read("Clothing", cotton, "Stand In Hoodie").ox, 1)
+  assert.equal(read("Baby and kids", cotton, "Hill Topper Sock").ox, 1)
+  assert.equal(read("Bags and wallets", { material: ["wool", "leather"], material_percentages: ["100% wool"], other_part_materials: [{ part: "panels", percentages: ["100% leather"] }], part_materials: [{ part: "back", materials: ["leather"] }] }).ox, 1)
+  assert.equal(read("Fragrance and candles", cotton, "Massage Candle").o, undefined)
+  assert.deepEqual(read("Fragrance and candles", { material: ["beeswax", "cotton"], wick: ["cotton"], wax_type: ["beeswax"] }, "Candle").o, ["beeswax"])
 })
