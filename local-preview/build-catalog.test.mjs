@@ -104,3 +104,17 @@ test("list files hold one column per field", () => {
   const many = ["a", "b", "c", "d", "e"].map((id) => ({ id, c: "Clothing", ...(id === "c" ? { g: "Peru" } : {}) }))
   assert.deepEqual(columns(many).g, { 2: "Peru" })
 })
+
+test("a long category comes in parts, and each product says which part it is in", () => {
+  const products = Array.from({ length: 3001 }, (_, i) => ({ ...raw.products[0], product_uid: `acme.com:p${i}`, name: `Soap ${"abcdefghij"[i % 10]}${i}x`, show_on_site: true }))
+  const c = publicCatalog({ ...raw, products, details: [], certifications: [] })
+  const [category] = c.info.categories
+  assert.equal(category.parts, 2)
+  assert.equal(category.products, 3001)
+  const [one, two] = [c.lists.get(category.file), c.lists.get(`${category.file}-2`)]
+  assert.deepEqual([one.length, two.length], [1501, 1500])
+  assert.equal(new Set([...one, ...two].map((r) => r.id)).size, 3001)
+  const page = (r) => c.groups.get(r.id.slice(0, 3))[r.id]
+  assert.equal(page(one[0]).part, undefined)
+  assert.equal(page(two[0]).part, 1)
+})

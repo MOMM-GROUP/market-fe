@@ -520,7 +520,7 @@ test("supplements use the collected kinds, goals and testing programs, and read 
 
 test("a supplement sold by its maker and by another shop is one card", () => {
   let n = 0
-  const item = (name, brand, from, details = {}) => ({ id: `s${n++}`, name, brand, from, category: "Vitamins and wellness", details, shops: [{ seller: from === "Sustaimarket" ? "Amazon" : brand }] })
+  const item = (name, brand, from, details = {}) => ({ id: `s${n++}`, uid: `${from === "Sustaimarket" ? from : brand}:${n}`, name, brand, from, category: "Vitamins and wellness", details, shops: [{ seller: from === "Sustaimarket" ? "Amazon" : brand }] })
   const own = (name, details) => item(name, "MRO MaryRuth, LLC", "Brand sites", details)
   const other = (name) => item(name, "MaryRuth Organics", "Sustaimarket")
   const left = (...l) => mergeRepeats(l)
@@ -539,4 +539,21 @@ test("a supplement sold by its maker and by another shop is one card", () => {
   assert.equal(left(own("ReMag® for Partners", { barcode: "0850001234567" }), own("ReMag®", { barcode: "0850001234567" }))[0].name, "ReMag®")
   assert.equal(left(own("ReMag® for Partners", { barcode: "0850001234567" }), own("ReMag®", { barcode: "0850001234599" })).length, 2)
   assert.equal(left(own("Women’s Omega-3", { barcode: "0850001234567" }), own("Men’s Omega-3", { barcode: "0850001234567" })).length, 2)
+})
+
+test("outside supplements a repeat needs the same scent, color, audience and barcode", () => {
+  let n = 0
+  const item = (from, name, details = {}, soldBy = null) => ({ id: `r${n++}`, uid: `${from}:${n}`, name, brand: "Dr Organic", soldBy, from: from === "S" ? "Sustaimarket" : "Brand sites", category: "Bath and body", details, shops: [{ seller: soldBy || from }] })
+  const left = (...l) => mergeRepeats(l).length
+  // The maker's own listing stays, also when a shop's comes first.
+  const [main, ...rest] = mergeRepeats([item("shop.com", "Aloe Vera Gel", { barcode: "5060176672611" }, "The Shop"), item("dr.com", "Aloe Vera Gel"), item("S", "Dr Organic Aloe Vera Gel - Soothing, Vegan - 6.8oz")])
+  assert.equal(rest.length, 0)
+  assert.deepEqual(main.shops.map((s) => s.seller), ["dr.com", "The Shop", "S"])
+  assert.equal(left(item("dr.com", "Wash", { scent: ["Rose"] }), item("S", "Dr Organic Wash - 8oz", { scent: ["Mint"] })), 2)
+  assert.equal(left(item("dr.com", "Wash"), item("S", "Dr Organic Wash - 8oz", { scent: ["Mint"] })), 2)
+  assert.equal(left(item("dr.com", "Wash", { barcode: "5060176672611" }), item("b.com", "Wash", { barcode: "5060176672628" }, "B")), 2)
+  assert.equal(left(item("dr.com", "Wash 100ml"), item("b.com", "Wash 500ml", {}, "B")), 2)
+  assert.equal(left(item("dr.com", "Socks", { gender_or_audience: ["men"] }), item("b.com", "Socks", { gender_or_audience: ["women"] }, "B")), 2)
+  assert.equal(left(item("dr.com", "Wash"), item("dr.com", "Wash")), 2)
+  assert.equal(left({ ...item("dr.com", "Aloe Gel"), brand: "Dr Bronner’s" }, item("b.com", "Aloe Gel", {}, "B")), 2)
 })

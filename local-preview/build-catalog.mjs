@@ -17,6 +17,9 @@ const FIELDS = ["id", "name", "brand", "soldBy", "category", "type", "price", "c
 
 // Used to sort products into filters, and not meant to be read.
 const INTERNAL = ["filter_group", "size_group", "supplement_kind"]
+// The most products in one list file. The names of the files match piece() in the site's lib/shop/app.js.
+const PART = 3000
+const partFile = (file, i) => (i ? `${file}-${i + 1}` : file)
 const slug = (name) => name.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
 
 const shown = (list) =>
@@ -56,14 +59,25 @@ export function publicCatalog(raw, { includeUnapproved = false, photos = [], pho
     if (!groups.has(group)) groups.set(group, {})
     groups.get(group)[p.id] = { ...out, certifications: safe.certifications, productCertifications: safe.productCertifications, ...(closing ? { noShopLink: true } : {}), ...(p.main ? { record } : {}) }
   }
-  // One list per category, so a phone only downloads the category being looked at.
+  // One list per category, so a phone only downloads the category being looked at. A long one comes in parts of about
+  // the same length, best products first, so the page can start with the first part.
   const lists = new Map()
   for (const record of list) {
     const file = slug(record.c)
     if (!lists.has(file)) lists.set(file, [])
     lists.get(file).push(record)
   }
-  const categories = [...lists].map(([file, records]) => ({ name: records[0].c, file, products: records.length }))
+  const categories = []
+  const where = new Map()
+  for (const [file, records] of [...lists]) {
+    const parts = Math.ceil(records.length / PART)
+    const size = Math.ceil(records.length / parts)
+    categories.push({ name: records[0].c, file, products: records.length, ...(parts > 1 ? { parts } : {}) })
+    records.forEach((r, i) => where.set(r.id, Math.floor(i / size)))
+    for (let i = 0; i < parts; i++) lists.set(partFile(file, i), records.slice(i * size, (i + 1) * size))
+  }
+  // A product's page only needs the part that it is in.
+  for (const group of groups.values()) for (const id in group) if (where.get(id)) group[id].part = where.get(id)
   categories.sort((a, b) => b.products - a.products)
   return { list, lists, groups, copies, info: { built: new Date().toISOString(), products: list.length, private: includeUnapproved, categories } }
 }
