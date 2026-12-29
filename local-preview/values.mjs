@@ -1,6 +1,7 @@
 // Turns a catalog product into the short record the values map, quiz and filters use.
 import { facets, isShoe } from "./facets.mjs"
 import { HOME_CATEGORIES, homeKind } from "./home.mjs"
+import { contradicted, supplementKind, testEvidence } from "./supplements.mjs"
 
 // Which evidence counts for what is in public/rules.js. This file only decides which evidence a product has.
 
@@ -142,7 +143,8 @@ function evidence(p) {
   if (/veteran/i.test(owner)) found.add("veteran")
   if (/\bblack\b/i.test(owner)) found.add("black")
   if (/lgbt/i.test(owner)) found.add("lgbt")
-  if (d.testing_mark_claimed) found.add("testsay")
+  for (const k of testEvidence(d.testing_mark_claimed)) found.add(k)
+  if (d.lot_test_link || d.certificate_link) found.add("testlink")
   return [...found]
 }
 
@@ -162,6 +164,7 @@ function launched(v) {
 const FREE = {
   paraben: "paraben-free", sulfate: "sulfate-free", phthalate: "phthalate-free", silicone: "silicone-free", gluten: "gluten-free",
   bpa: "BPA-free", pfas: "PFAS-free", ptfe: "PTFE-free", "palm oil": "palm-oil-free", plastic: "plastic-free", fragrance: "fragrance-free", cruelty: "cruelty-free",
+  dairy: "dairy-free", soy: "soy-free", nut: "nut-free", sugar: "sugar-free",
 }
 // In a list, "free" can come after several other words, but only other things to leave out.
 const LISTED = `(?:${Object.keys(FREE).join("|").replaceAll(" ", "[- ]")}|pfoa|soy|dairy|sugar|alcohol|dye|oil|talc|aluminum|gmo|nut|latex|toxin|chemical)s?`
@@ -172,6 +175,7 @@ const IN_NAME = [
   }),
   ["unscented", /\bunscented\b/i],
   ["non-GMO", /\bnon[- ]?gmo\b/i],
+  ["sugar-free", /\bzero sugar\b/i],
   // "Vegan leather" or "vegetarian capsules" describe one part, not the whole product.
   ...["vegan", "vegetarian"].map((w) => [w, new RegExp(`(?<!\\b(?:non|not)[- ])\\b${w}\\b(?! (?:v?caps|capsule|softgel|leather|collagen|keratin|silk|suede|down)s?)`, "i")]),
 ]
@@ -193,7 +197,7 @@ function trueClaims(claims, name, ingredients, materials) {
 }
 
 // The diet field repeats some claims in other words.
-const DIET_CLAIMS = { vegan: "vegan", vegetarian: "vegetarian", "gluten-free": "gluten-free", "non-gmo": "non-GMO" }
+const DIET_CLAIMS = { vegan: "vegan", vegetarian: "vegetarian", "gluten-free": "gluten-free", "non-gmo": "non-GMO", "dairy-free": "dairy-free", "soy-free": "soy-free", "nut-free": "nut-free", "sugar-free": "sugar-free" }
 // PTFE and PFOA are two kinds of PFAS, so a listing that rules out only those hasn't ruled out the rest.
 const WITHOUT = { PFAS: "PFAS-free", PTFE: "PTFE-free" }
 const FAMILY = { gray: "Grey" }
@@ -202,11 +206,13 @@ const COUNTRY = { US: "United States", USA: "United States", England: "United Ki
 // The shop's own label, for "Kind of product". In clothing, "Kind of clothing" does this better.
 // Labels about a sale, a season or a set say nothing about what the product is.
 const NOT_A_KIND = /\b(sale|clearance|past season|outlet|wholesale|bfcm|vault|discontinued|promotional|gwp|limited edition|one of a kind|vintage finds|collections?|(tiktok|preset|custom|value) bundle|bundle (pack|& save)|gift ?cards?)\b|^(new|extra|all|default|adults?|single|seconds?|accessor(y|ies)|bundles?|other)$/i
+const EATEN = /^(?:Vitamins and wellness|Food and drink|Baby and kids)$/
 // In the home categories shops name lines after places and people ("Lacuna"), so the kind is read from the name.
 function kind({ category, type, name }) {
   const home = [...HOME_CATEGORIES, "Kitchen and dining"].includes(category) && homeKind(name, type)
   if (home && home.category === category) return home.kind
   if (HOME_CATEGORIES.includes(category)) return null
+  if (category === "Vitamins and wellness") return supplementKind(name, type)
   if (!type || category === "Clothing" || NOT_A_KIND.test(type)) return null
   // "JEWELRY", "jewelry" and "Jewelry" are one label.
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()
@@ -245,6 +251,10 @@ const isStuffed = (p) =>
   (HOME_CATEGORIES.includes(p.category) && /\b(?:stand|rack|weighted|down alternative|recycled fill)\b/i.test(p.name)) ||
   ([...HOME_CATEGORIES, "Pets", "Baby and kids"].includes(p.category) && STUFFED.test(homeKind(p.name, p.type)?.kind || "") && !/\b(?:cover|case|protector|protection|sock|top)s?\b/i.test(p.name))
 
+// Cotton alone isn't waterproof, so a waterproof cover has a layer that the listing leaves out.
+const hidesLayer = (p, found) =>
+  [...HOME_CATEGORIES, "Baby and kids"].includes(p.category) && /water[- ]?(?:proof|resistant)/i.test(p.name) && found.every((m) => /^(?:cotton|linen|hemp|wool|bamboo|viscose, modal or lyocell|silk)$/.test(m))
+
 // What covers a sofa or a chair: every fabric or leather its seat or cover comes in.
 function upholstery({ category, details: d }, parts, pieces) {
   if (category !== "Furniture") return null
@@ -265,7 +275,8 @@ export function valuesRecord(p) {
   const claimed = (d.claims || []).map((c) => (c === "organic ingredients" ? "organic" : c))
   const diet = list(d.dietary).map((v) => DIET_CLAIMS[v.toLowerCase()]).filter(Boolean)
   const without = list(d.free_of).map((v) => WITHOUT[v]).filter(Boolean)
-  const claims = trueClaims([...new Set([...claimed, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material))
+  const wrong = EATEN.test(p.category) ? contradicted(p.name, d) : []
+  const claims = trueClaims([...new Set([...claimed, ...diet, ...without, ...nameClaims(p.name)])], p.name || "", text(d.ingredients), list(d.material)).filter((c) => !wrong.includes(c))
   // The upper, lining, insole and sole of a shoe all count. Laces only count when they are leather, or when they are the product.
   const shoeParts = [d.shoe_materials ?? []].flat()
   const madeWith = (parts) => materialNames(parts.flatMap((x) => list(x.materials)))
@@ -295,7 +306,7 @@ export function valuesRecord(p) {
   const found = every.length ? every : null
   const disagrees = !!found && found.some((m) => isCloth(m, p.category)) && nameDisagrees(p.name, found, parts.some((x) => /lining/i.test(x.part)))
   // The percentages of a mattress, a pillow or a sofa are about its cover, unless the listing also says what is inside.
-  const hollow = !!found && found.some((m) => isCloth(m, p.category)) && isStuffed(p) && !(stuffing.length || parts.some((x) => /filling/i.test(x.part)))
+  const hollow = !!found && found.some((m) => isCloth(m, p.category)) && (isStuffed(p) && !(stuffing.length || parts.some((x) => /filling/i.test(x.part))) || hidesLayer(p, found))
   const whole = disagrees || hollow ? null : found
   // Percentages that leave something out still name some of the materials.
   const o = found || (partly ? [...new Set([...named, ...fibersIn(text([...list(d.material_percentages), ...otherText]).toLowerCase())])].filter(notWick).sort() : named)

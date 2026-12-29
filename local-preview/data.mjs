@@ -6,6 +6,7 @@ import path from "node:path"
 import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
 import { homeCategory } from "./home.mjs"
+import { testClaims } from "./supplements.mjs"
 import { mergeSizes } from "./sizes.mjs"
 import { colors } from "./values.mjs"
 
@@ -103,13 +104,36 @@ function exportFiles() {
     for (const n of names) if (re.test(n) && !/_(uncertain|professional)_/.test(n)) kinds.set(n.replace(/_\d{4}-.*/, ""), n)
     return [...kinds.values()]
   }
-  return { newest, read, latest }
+  return { newest, read, latest, fixes: () => fixesFrom(names, read) }
+}
+
+// Fixes made after a batch was exported, oldest first. The database already has them, so they are only for what is read from files.
+export function applyFixes({ products, details }, rows, removed = new Set()) {
+  const key = (r) => `${r.product_uid}|${r.field}`
+  const last = new Map()
+  const claims = []
+  const makers = new Map()
+  for (const r of rows) {
+    if (r.action === "add_claim") claims.push({ product_uid: r.product_uid, field: "claims", value: r.value })
+    else if (r.field === "maker") makers.set(r.product_uid, r.action === "set" ? r.value : null)
+    else if (r.field && (r.action === "set" || r.action === "remove")) last.set(key(r), r)
+  }
+  const kept = new Set()
+  const out = products.filter((p) => !removed.has(p.product_uid)).map((p) => (kept.add(p.product_uid), makers.has(p.product_uid) ? { ...p, maker: makers.get(p.product_uid) } : p))
+  const fixed = [...last.values()].filter((r) => r.action === "set").flatMap((r) => (r.field === "claims" ? [r.value].flat().map((value) => ({ ...r, value })) : [r]))
+  return { products: out, details: [...details.filter((d) => !last.has(key(d))), ...fixed, ...claims].filter((d) => kept.has(d.product_uid)) }
+}
+function fixesFrom(names, read) {
+  const at = (n) => /\d{4}-\d{2}-\d{2}_\d{4}/.exec(n)?.[0] || ""
+  const rows = names.filter((n) => /^(?:catalog_corrections|batch\d+[a-z]?_(?:detail_changes|bed_sizes|makers))_\d{4}-.*\.jsonl\.gz$/.test(n)).sort((a, b) => (at(a) < at(b) ? -1 : 1)).flatMap(read)
+  const removed = names.filter((n) => /^removed_product_uids_.*\.txt$/.test(n)).flatMap((n) => fs.readFileSync(path.join(EXPORT_DIR, n), "utf8").split("\n").map((l) => l.trim()).filter(Boolean))
+  return [rows, new Set(removed)]
 }
 const fromExport = (r) => ({ ...r, name: r.product, product_type: r.type })
 
 // Adds batches that are saved on this computer but not in the database yet. Products already in the database are left as they are.
 export function addBatches(raw, batches) {
-  const { read, latest } = exportFiles()
+  const { read, latest, fixes } = exportFiles()
   const known = new Set(raw.products.map((p) => p.product_uid))
   const added = new Map()
   const details = []
@@ -127,11 +151,13 @@ export function addBatches(raw, batches) {
     for (const file of files("details(_own|_resold)?"))
       for (const d of read(file)) if (added.has(d.product_uid) && DETAIL_FIELDS.has(d.field)) details.push(d)
   }
-  return { ...raw, products: [...raw.products, ...added.values()], details: [...raw.details, ...details] }
+  const [rows, removed] = fixes()
+  const more = applyFixes({ products: [...added.values()], details }, rows.filter((r) => added.has(r.product_uid) && (r.field === "maker" || DETAIL_FIELDS.has(r.field))), removed)
+  return { ...raw, products: [...raw.products, ...more.products], details: [...raw.details, ...more.details] }
 }
 
 function fromFiles() {
-  const { newest, read, latest } = exportFiles()
+  const { newest, read, latest, fixes } = exportFiles()
   const csv = (re) => (newest(re) ? fs.readFileSync(path.join(EXPORT_DIR, newest(re)), "utf8") : "")
   const hidden = new Set(csv(/^batch1_details_suggest_hide_.*\.csv$/).match(/[a-z0-9.-]+\.[a-z]+:\d+/g) || [])
   const removed = new Set(csv(/^batch1_claims_removed_.*\.csv$/).split("\n").map((l) => l.split(",").slice(0, 3).join()))
@@ -155,8 +181,10 @@ function fromFiles() {
   ].flatMap(read)
   return {
     origin: "export files on this computer",
-    products: [...brandSites, ...sustaimarket],
-    details: details.filter((d) => d.field !== "claims" || !removed.has(`${d.product_uid},claims,${d.value}`)),
+    ...applyFixes(
+      { products: [...brandSites, ...sustaimarket], details: details.filter((d) => d.field !== "claims" || !removed.has(`${d.product_uid},claims,${d.value}`)) },
+      ...fixes(),
+    ),
     certifications: [],
   }
 }
@@ -180,7 +208,7 @@ const DETAIL_FIELDS = new Set([
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
    free_of versions other_part_materials shoe_materials shoe_size_scale mattress_height max_watts lumens location_rating pile_height
-   testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size`.split(/\s+/),
+   testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size other_ingredients sold_through`.split(/\s+/),
 ])
 
 // Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
@@ -257,19 +285,28 @@ const GROUPS = {
 }
 // Things whose name says plainly what they are, for the categories they are often put in by mistake.
 const NAME_FIXES = [
+  ["Books and paper", ["Furniture", "Home and garden", "Clothing", "Kitchen and dining", "Vitamins and wellness"], /^(?!.*(?:advent|christmas|countdown|holder|stand|gift set)).*(?:\bcalendars?\b|\bcookbooks?\b)/],
+  ["Food and drink", ["Home and garden", "Kitchen and dining", "Other"], /\bnori\b/],
+  ["Kitchen and dining", ["Home and garden", "Other"], /\b(?:cookie|baking|jelly roll) sheets?\b|\bsheet pans?\b|\bparchment (?:paper|sheets?|rounds?|and sheet pan)|baking parchment/],
   ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
   ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
   ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt|bralette)s?\b|\bpants\b|\bslip dress|\bhipster\b/],
   ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
 ]
-export function grouped(groups, own, name = "") {
+const PET = /\b(?:pets?|dogs?|cats?|pupp(?:y|ies)|canine|feline|equine|horses?|dawg|k9|paws?)\b/
+const BABY_CARE = /\bteeth|^(?=.*\bbab(?:y|ies)\b).*\b(?:oil|powder|lotion|cream|wash|balm|wipes?|shampoo|spray)\b/
+const SNACK = /^(?!.*(?:extract|\w*powder|capsules|pre-?workout)).*\b(?:bars?|cookies?|coffee|popcorn|sweetener|creamer|wafers?|snacks?|jerky|sticks? of honey|tea bags?|energy drink|sparkling|cans?)\b/
+export function grouped(groups, own, name = "", type = "") {
   // A product can be in two groups. Pets and babies come first, as they do above.
   // "baby_kids" may only come from a phrase or a brand name. Then the product's other group is the right one.
   const all = [groups || []].flat()
   const full = name.toLowerCase().replace(/’/g, "'")
   const plain = withoutAround(full)
   const kids = all.length < 2 || FOR_KIDS.test(plain) || (plain === full && !NOT_KIDS.test(plain))
-  const group = Object.keys(GROUPS).find((g) => all.includes(g) && (g !== "baby_kids" || kids))
+  // Kids' vitamins and drink mixes belong with the supplements, where the testing and serving filters are. Bars and snacks stay food.
+  const group = all.includes("supplements") && (!all.includes("pets") || !PET.test(`${full} ${type}`.toLowerCase().replace(/horse chestnut|black cat|cat.?s claw/g, ""))) && !(all.includes("baby_kids") && BABY_CARE.test(full)) && !(all.includes("food") && SNACK.test(full))
+    ? "supplements"
+    : Object.keys(GROUPS).find((g) => all.includes(g) && (g !== "baby_kids" || kids))
   const found = !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
   return NAME_FIXES.find(([, from, re]) => from.includes(found) && re.test(full))?.[0] || found
 }
@@ -317,6 +354,12 @@ export function build(raw) {
     if (field === "claims") (d.claims ||= []).push(value)
     else if (!(field in d)) d[field] = field === "origin_claim" ? shorten(value) : value
   }
+  for (const d of details.values())
+    if (d.testing_mark_claimed) {
+      // Store banners and lines about other products aren't this product's claim, so its page doesn't repeat them.
+      d.testing_mark_claimed = testClaims(d.testing_mark_claimed)
+      if (!d.testing_mark_claimed.length) delete d.testing_mark_claimed
+    }
   const certs = new Map()
   const named = new Map()
   const close = new Map()
@@ -355,7 +398,7 @@ export function build(raw) {
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
       category: homeCategory(
-        grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || ""),
+        grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || "", p.product_type || ""),
         p.name || "", p.product_type, details.get(p.product_uid),
       ),
       type: String(p.product_type || "").trim() || null,

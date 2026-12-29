@@ -38,7 +38,7 @@ const KINDS = [
   [BEDDING, "Pillowcases and shams", "pillow ?case(?: set)?|(?:pillow )?sham(?: set)?|pillow ?slip"],
   [BEDDING, "Pillow and cushion covers", "(?:pillow|bolster) (?:cover|protector)"],
   [BEDDING, "Duvet covers", "duvet cover(?: set)?|housse de couette|duvet set"],
-  [BEDDING, "Duvets and comforters", "duvet(?: insert)?|comforter(?: set)?|eiderdown"],
+  [BEDDING, "Duvets and comforters", "(?:down |bed )+inserts?(?: bundle)?|duvet(?: insert)?|comforter(?: set)?|eiderdown"],
   [HOME, "Towels", "bath sheet"],
   [BEDDING, "Sheets", "sheet(?: set)?|bed sheet(?: set)?|sheets & pillowcases"],
   [BEDDING, "Quilts and coverlets", "quilt(?: set)?|coverlet|bedspread|matelass[eé]|bed cover|jet[eé] de lit|bed runner|bed ?skirt|dust ruffle"],
@@ -64,7 +64,7 @@ const KINDS = [
   [FURNITURE, "Dining and side chairs", "(?:dining |side |arm |counter |stacking |folding |windsor |ladderback |high )*chair|seat"],
   [FURNITURE, "Stools", "(?:bar|counter|step|vanity)? ?stool|barstool"],
   [FURNITURE, "Ottomans and poufs", "ottoman|pouf|footstool|foot ?rest|hassock"],
-  [FURNITURE, "Benches and swings", "(?:porch )?swing|bench"],
+  [FURNITURE, "Benches and swings", "(?:porch )?swing(?! arm)|bench"],
   [FURNITURE, "Nightstands", "night ?stand|bedside (?:table|chest|cabinet)|night table"],
   [FURNITURE, "Coffee and side tables", "(?:coffee|side|end|accent|sofa|console|cocktail|occasional|nesting|lamp|entry|hall|drink|conversation|tray|martini) table(?: set)?"],
   [HOME, "Desk accessories", "desk (?:organizer|tidy|tray|mat|pad)|wall organizer|pen(?:cil)? (?:holder|cup)"],
@@ -89,6 +89,8 @@ const KINDS = [
   [HOME, "Ornaments and decorations", "ornament|garland|wreath|stocking|tree skirt|bauble"],
 ].map(([category, kind, words]) => ({ category, kind, end: new RegExp(`(?:^|[^a-z])(?:${words})e?s?(?: sets?)?$`), any: new RegExp(`(?:^|[^a-z])(?:${words})e?s?(?![a-z])`) }))
 
+const LINENS = KINDS.find((k) => k.kind === "Table linens")
+
 // The name without what follows it: a color, a size, "in Oak", "with Arms", "- Set of 4".
 const headOf = (name) =>
   // "CH24 | Wishbone Chair": a model number says nothing.
@@ -99,6 +101,7 @@ const headOf = (name) =>
 const CARE = /\b(?:cleaner|polish|oil|soap|repair|kit|swatch(?:es)?|sample|gift ?card|assembly|hardware|parts?|plans?|print|map|card|book|freshener|pan|foil|storage bag|beater|adaptor|bracket|caddy|stickers?|toy|doll)s?\b/
 
 export function homeKind(name, type = "") {
+  if (/\b(?:table ?cloths?|nappes?)\b|\bnapkins?\b(?! (?:ring|holder))/i.test(name || "")) return LINENS
   const head = headOf(name || "")
   // "Gingerbread | Soy Wax Melt", "High Noon - Eau De Parfum".
   const next = headOf(/ (?:\||-|–) (.+)$/.exec(name || "")?.[1] || "")
