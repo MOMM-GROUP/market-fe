@@ -574,6 +574,7 @@ test("eyewear and sports gear leave the groups they were in, and nothing else do
 
 test("toys, puzzles, pets and paper goods get a kind", () => {
   const kind = (c, n, t) => kindOf(c, n, t)
+  assert.equal(kind("Games and puzzles", "A Pile of Kittens 500", "Jigsaw puzzle"), "Jigsaw puzzles")
   assert.equal(kind("Baby and kids", "Lyme Regis 1000 Piece Jigsaw Puzzle", "1000 Piece Jigsaw Puzzle"), "Puzzles")
   assert.equal(kind("Pets", "Winnie Lou Dog Treats - Organic Peanut Butter", "Dog Treat"), "Treats")
   assert.equal(kind("Pets", "DOG Poncho - Blush", ""), "Coats and sweaters")
@@ -587,4 +588,33 @@ test("ages, pieces and the longest side are read only when stated", () => {
   assert.equal(fromAge("Lovely for all"), null)
   assert.equal(longestSide("10” x 7.5” x 2.5”"), 10)
   assert.equal(longestSide("A roomy tote"), null)
+})
+
+test("grown-up puzzles and games have their own category, and children's puzzles stay with the toys", () => {
+  assert.equal(grouped(["games"], "Pets", "A Pile of Kittens 500", "Jigsaw puzzle"), "Games and puzzles")
+  assert.equal(ownCategory("Baby and kids", "Lyme Regis 1000 Piece Jigsaw Puzzle", ""), "Games and puzzles")
+  assert.equal(ownCategory("Baby and kids", "United States Map 90 Piece Jigsaw Puzzle", ""), "Baby and kids")
+  assert.equal(ownCategory("Baby and kids", "500 Piece Children's Jigsaw Puzzle", ""), "Baby and kids")
+  assert.equal(ownCategory("Baby and kids", "Herd Mentality", "Board Games"), "Games and puzzles")
+  assert.equal(ownCategory("Baby and kids", "First Orchard", "Board Games", { recommended_age: "2+ years" }), "Baby and kids")
+  const f = facets({ category: "Games and puzzles", name: "Blue Forest", type: "Puzzle", details: { piece_count: 501, recommended_age: "7+ years" } })
+  assert.deepEqual([f.puzzle_pieces, f.toy_age], [["501 to 999"], ["From 6 or 7 years"]])
+})
+
+test("yoga gear, tools and climbing gear without a group are sorted by name", () => {
+  assert.equal(ownCategory("Other", "Cork Yoga Wheel Set", "Props"), "Sports and outdoors")
+  assert.equal(ownCategory("Other", "Small Splitting Axe", "AXE"), "Home and garden")
+  assert.equal(ownCategory("Other", "8\" Bamboo Paddle Skewers", ""), "Other")
+  assert.equal(ownCategory("Other", "Alpha SL Harness", "Climbing Gear"), "Sports and outdoors")
+  assert.equal(ownCategory("Bags and wallets", "Alpha FL 30 Backpack", "Climbing Gear"), "Bags and wallets")
+  assert.equal(ownCategory("Jewelry", "Enamel Soccer Ball Charm", ""), "Jewelry")
+})
+
+test("pet sizes with measurements, gold fill and ring sizes are read", () => {
+  const f = (category, details, name = "X") => facets({ category, name, type: "", details })
+  assert.deepEqual(f("Pets", { sizes_available: ["XS - 8-11”", "M - 14-19”"] }).pet_size, ["XS", "Medium"])
+  assert.deepEqual(f("Pets", { size: ["5 Feet"] }).pet_size, undefined)
+  assert.deepEqual(f("Pets", { size: ["5 Feet", "6 Foot (183cm)"] }, "Cherries Dog Lead").leash_length, ["5 ft", "6 ft"])
+  const ring = f("Jewelry", { metal: ["14kt Gold Fill"], stone: ["mother of pearl"], ring_size: ["US 7", "7"] })
+  assert.deepEqual([ring.metal, ring.stone, ring.ring_size], [["Gold filled"], ["Mother of pearl"], ["7"]])
 })
