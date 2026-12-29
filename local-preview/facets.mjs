@@ -2,6 +2,7 @@
 // Collected fields come first. When a field is missing, the listing's name is read, which often states it.
 // Which filter shows in which category is in public/rules.js.
 
+import { kindFacets } from "./kinds.mjs"
 import { healthGoals, pieces, servings } from "./supplements.mjs"
 
 const list = (v) => (v == null || v === "" ? [] : [v].flat().map((x) => (typeof x === "object" ? x?.original : x)).filter((x) => x != null).map(String))
@@ -388,6 +389,11 @@ export function facets(p) {
   const no = Object.keys(YES).filter((k) => /^no$/i.test(String(d[k]))).map((k) => YES[k])
   put("features", [...(out.features || []).filter((f) => !no.includes(f)), ...yes])
   for (const k of MEASURED) if (inches(d[k])) out[k] = inches(d[k])
+  if (p.category === "Bags and wallets") {
+    const found = fromDimensions(list(d.dimensions).join(" ; "))
+    for (const k of MEASURED) if (!out[k] && found[k]) out[k] = found[k]
+  }
+  kindFacets(p, out)
   for (const k in out) if (Array.isArray(out[k])) out[k] = [...new Set(out[k])]
   return Object.fromEntries(Object.entries(out).filter(([, v]) => typeof v === "number" || v.length))
 }

@@ -89,6 +89,16 @@ const KINDS = [
   [HOME, "Ornaments and decorations", "ornament|garland|wreath|stocking|tree skirt|bauble"],
 ].map(([category, kind, words]) => ({ category, kind, end: new RegExp(`(?:^|[^a-z])(?:${words})e?s?(?: sets?)?$`), any: new RegExp(`(?:^|[^a-z])(?:${words})e?s?(?![a-z])`) }))
 
+// Garden things are read from the whole name: "Raised Bed Mix" is no bed, and "Grow Kit" is no repair kit.
+const GARDEN = [
+  ["Grow kits", /\b(?:grow(?:ing)?|garden(?:ing)?|germination|microgreens?|mushroom|terrarium) kits?\b|\bgrow kit|windowsill planter/],
+  ["Soil, compost and fertilizer", /\b(?:potting (?:mix|soil)|garden soil|raised bed (?:mix|soil)|compost(?!able|er| (?:bin|bag|pail|crock|caddy|liner))|mulch|fertilizer|worm castings|plant food|soil (?:mix|amendment))\b/],
+  ["Raised beds and greenhouses", /\b(?:raised (?:garden |planter )?beds?(?! (?:soil|mix))|garden beds?(?! (?:soil|mix))|greenhouses?|cold frames?)\b/],
+  ["Seeds and bulbs", /\bseeds\b(?! (?:&|and) (?:nuts?|flax))|\bseed (?:bundle|pack|collection|packet)s?\b|\b(?:tulip|daffodil|flower) bulbs?\b/],
+  ["Garden tools", /\b(?:trowels?|pruners?|secateurs|garden(?:ing)? (?:tool|glove|hose|fork|shears|apron|rake|spade)s?|hori hori|hand weeder)\b/],
+].map(([kind, any]) => ({ category: HOME, kind, any }))
+const garden = (name) => GARDEN.find((k) => k.any.test(name.toLowerCase().replace(/[®™]/g, "")))
+
 const LINENS = KINDS.find((k) => k.kind === "Table linens")
 
 // The name without what follows it: a color, a size, "in Oak", "with Arms", "- Set of 4".
@@ -102,6 +112,8 @@ const CARE = /\b(?:cleaner|polish|oil|soap|repair|kit|swatch(?:es)?|sample|gift 
 
 export function homeKind(name, type = "") {
   if (/\b(?:table ?cloths?|nappes?)\b|\bnapkins?\b(?! (?:ring|holder))/i.test(name || "")) return LINENS
+  const grown = garden(name || "")
+  if (grown && !(/\bcandle\b/i.test(name) && grown.kind !== "Grow kits")) return grown
   const head = headOf(name || "")
   // "Gingerbread | Soy Wax Melt", "High Noon - Eau De Parfum".
   const next = headOf(/ (?:\||-|–) (.+)$/.exec(name || "")?.[1] || "")

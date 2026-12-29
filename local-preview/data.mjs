@@ -6,6 +6,7 @@ import path from "node:path"
 import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
 import { homeCategory } from "./home.mjs"
+import { ownCategory } from "./kinds.mjs"
 import { testClaims } from "./supplements.mjs"
 import { mergeRepeats } from "./repeats.mjs"
 import { mergeSizes } from "./sizes.mjs"
@@ -297,6 +298,8 @@ const GROUPS = {
 const NAME_FIXES = [
   ["Books and paper", ["Furniture", "Home and garden", "Clothing", "Kitchen and dining", "Vitamins and wellness"], /^(?!.*(?:advent|christmas|countdown|holder|stand|gift set)).*(?:\bcalendars?\b|\bcookbooks?\b)/],
   ["Food and drink", ["Home and garden", "Kitchen and dining", "Other"], /\bnori\b/],
+  // PET is also a plastic.
+  ["Kitchen and dining", ["Pets"], /\brecyclable pet\b|\bpet (?:juice|plastic|clear) /],
   ["Kitchen and dining", ["Home and garden", "Other"], /\b(?:cookie|baking|jelly roll) sheets?\b|\bsheet pans?\b|\bparchment (?:paper|sheets?|rounds?|and sheet pan)|baking parchment/],
   ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
   ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
@@ -311,7 +314,8 @@ const TYPE_AND_NAME_FIXES = [
   ["Face", ["Clothing", "Food and drink"], /\blip (?:oil|balm|butter|elixir)\b/],
   ["Mouth care", ["Food and drink"], /\b(?:toothpaste|zahnpasta)\b/],
   ["Kitchen and dining", ["Food and drink"], /\bnut milk bags?\b/],
-  ["Other", ["Jewelry"], /^contacts-/],
+  ["Home and garden", ["Food and drink", "Other", "Kitchen and dining"], /\bpotting (?:mix|soil)\b|\bplant grow kit\b|\b(?:organic )?fertilizer\b/],
+  ["Food and drink", ["Bags and wallets"], /\brice heat & eat\b/],
 ]
 const PET = /\b(?:pets?|dogs?|cats?|pupp(?:y|ies)|canine|feline|equine|horses?|dawg|k9|paws?)\b/
 const BABY_CARE = /\bteeth|^(?=.*\bbab(?:y|ies)\b).*\b(?:oil|powder|lotion|cream|wash|balm|wipes?|shampoo|spray)\b/
@@ -364,6 +368,12 @@ function withVersions(details, fromFile, uid) {
     version_kind: color >= versions.length * 0.75 ? "Color" : color ? "Color or style" : "Style",
     versions: versions.map(({ product_uid, ...v }) => (product_uid === uid ? { ...v, own: true } : v)),
   }
+}
+
+// Eyewear and sports gear come from many groups, so they are picked out before the home categories are read.
+function placed(found, name, type, details) {
+  const own = ownCategory(found, name, type)
+  return own === found ? homeCategory(found, name, type, details) : own
 }
 
 export function build(raw) {
@@ -422,7 +432,7 @@ export function build(raw) {
       brand: resold ? brandName(p.maker) : brandName(p.brand),
       soldBy: resold ? brandName(p.brand) : null,
       from: sustaimarket ? "Sustaimarket" : "Brand sites",
-      category: homeCategory(
+      category: placed(
         grouped(details.get(p.product_uid)?.filter_group, category(p.product_type, p.name), p.name || "", p.product_type || ""),
         p.name || "", p.product_type, details.get(p.product_uid),
       ),
