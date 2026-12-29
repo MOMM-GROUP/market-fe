@@ -40,6 +40,7 @@ const navigation = [
   { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { name: "Users", href: "/admin/users", icon: Users },
   { name: "Vendors", href: "/admin/vendors", icon: Store },
+  { name: "Vendor stores", href: "/admin/store-products", icon: Store },
   { name: "Products", href: "/admin/products", icon: Package },
   { name: "Orders", href: "/admin/orders", icon: ShoppingCart },
   { name: "Analytics", href: "/admin/analytics", icon: BarChart3 },

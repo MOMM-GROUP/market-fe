@@ -5,7 +5,6 @@ import type React from "react"
 import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,14 +12,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Search, ShoppingCart, Heart, LogOut, Package, Settings, User, X, Store, BarChart3 } from "lucide-react"
+import { Search, ShoppingCart, Heart, LogOut, Settings, User, X, BarChart3 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { useAuth } from "@/context/AuthContext"
 
-export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
-  const { user, profile, loading, cartCount, setCartCount } = useAuth()
+export function Navbar() {
+  const { user, profile, loading, setCartCount } = useAuth()
   const [searchQuery, setSearchQuery] = useState("")
   const router = useRouter()
 
@@ -76,13 +75,13 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
           </Link>
           <nav className="hidden md:flex items-center space-x-6 text-sm font-medium">
             <Link href="/products" className="text-muted-foreground hover:text-foreground transition-colors">
-              Marketplace
+              Products
             </Link>
-            <Link href="/investors" className="text-muted-foreground hover:text-foreground transition-colors">
-              Investors
+            <Link href="/how-we-check" className="text-muted-foreground hover:text-foreground transition-colors">
+              How we check claims
             </Link>
-            <Link href="/contributors" className="text-muted-foreground hover:text-foreground transition-colors">
-              Contributors
+            <Link href="/about" className="text-muted-foreground hover:text-foreground transition-colors">
+              About
             </Link>
             <Link href="/vendors" className="text-muted-foreground hover:text-foreground transition-colors">
               Vendors
@@ -90,12 +89,13 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
           </nav>
         </div>
 
-        {user && profile?.role !== "vendor" && hasAccess && (
-          <form onSubmit={handleSearch} className="flex-1 max-w-md mx-6">
+        {profile?.role !== "vendor" && (
+          <form onSubmit={handleSearch} className="hidden lg:block flex-1 max-w-md mx-6">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
               <Input
                 placeholder="Search products..."
+                aria-label="Search products"
                 className="pl-10 pr-10 w-full bg-muted/50 border-0 focus:bg-background focus:ring-2 focus:ring-primary/20"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -116,25 +116,12 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
         )}
 
         <div className="flex items-center space-x-4">
-          {user && profile?.role !== "vendor" && (
-            <>
-              <Link href="/cart">
-                <Button variant="ghost" size="icon" className="relative hover:bg-primary/10">
-                  <ShoppingCart className="h-5 w-5" />
-                  {cartCount > 0 && (
-                    <Badge className="absolute -top-2 -right-2 h-5 w-5 rounded-full p-0 flex items-center justify-center text-xs bg-primary">
-                      {cartCount}
-                    </Badge>
-                  )}
-                </Button>
+          {profile?.role !== "vendor" && (
+            <Button asChild variant="ghost" size="icon" className="hover:bg-primary/10">
+              <Link href="/favorites" aria-label="Favorites">
+                <Heart className="h-5 w-5" />
               </Link>
-
-              <Link href="/favorites">
-                <Button variant="ghost" size="icon" className="hover:bg-primary/10">
-                  <Heart className="h-5 w-5" />
-                </Button>
-              </Link>
-            </>
+            </Button>
           )}
 
           {user && profile ? (
@@ -163,21 +150,9 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
-                        <Link href="/orders">
-                          <Package className="mr-2 h-4 w-4" />
-                          Orders
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
                         <Link href="/favorites">
                           <Heart className="mr-2 h-4 w-4" />
                           Favorites
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link href="/cart">
-                          <ShoppingCart className="mr-2 h-4 w-4" />
-                          Cart
                         </Link>
                       </DropdownMenuItem>
                     </>
@@ -188,12 +163,6 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
                         <Link href="/vendor">
                           <BarChart3 className="mr-2 h-4 w-4" />
                           View Dashboard
-                        </Link>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem asChild>
-                        <Link href={`/vendors/${user.id}`}>
-                          <Store className="mr-2 h-4 w-4" />
-                          View Storefront
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem asChild>
@@ -225,8 +194,8 @@ export function Navbar({ hasAccess = false }: { hasAccess?: boolean }) {
               <Link href="/auth/login">
                 <Button variant="outline">Sign In</Button>
               </Link>
-              <Link href="/early-access">
-                <Button className="bg-primary hover:bg-primary/90">Join Now</Button>
+              <Link href="/auth/register" className="hidden sm:block">
+                <Button className="bg-primary hover:bg-primary/90">Create account</Button>
               </Link>
             </>
           )}

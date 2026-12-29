@@ -37,3 +37,6 @@ node_modules/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# product files, written before each build and never committed
+/public/catalog/

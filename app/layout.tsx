@@ -2,7 +2,6 @@ import type React from "react"
 import type { Metadata } from "next"
 import { Inter, JetBrains_Mono } from "next/font/google"
 import { Analytics } from "@vercel/analytics/next"
-import { Suspense } from "react"
 
 // --- IMPORTS ---
 import { Navbar } from "@/components/navbar"
@@ -10,8 +9,7 @@ import { Footer } from "@/components/footer"
 import { CategoryNav } from "@/components/category-nav"
 import { createClient } from "@/lib/supabase/server"
 import { Providers } from "./providers"
-import type { Category, ServerSession } from "@/lib/types"
-import { checkEarlyAccess } from "@/lib/early-access"
+import type { ServerSession } from "@/lib/types"
 import "./globals.css"
 
 const inter = Inter({
@@ -25,22 +23,20 @@ const jetbrainsMono = JetBrains_Mono({
 })
 
 export const metadata: Metadata = {
-  title: "MOMM - Ethical Marketplace Where Your Purchases Work For You",
+  metadataBase: new URL(process.env.SITE_URL || "https://www.momm.group"),
+  title: "MOMM - Shop your values",
   description:
-    "Revolutionary multi-vendor marketplace connecting conscious consumers with verified ethical brands. Track boycotts, verify claims, earn profit sharing, and vote with your dollar. Stop funding billionaires, start funding yourself.",
-  generator: "v0.app",
+    "Find products by materials, ingredients, how workers are treated and who owns the company, and see what is behind each claim.",
 }
 
 // --- SERVER-SIDE DATA FETCHING FUNCTION ---
-async function getNavData() {
+async function getSession() {
   const supabase = await createClient()
   const {
     data: { user: authUser },
   } = await supabase.auth.getUser()
 
   let session: ServerSession | null = null
-  let categories: Category[] = []
-  const { hasAccess } = await checkEarlyAccess()
 
   if (authUser) {
     const { data: profile } = await supabase
@@ -57,32 +53,7 @@ async function getNavData() {
     }
   }
 
-  if (!session || session.profile.role !== "vendor") {
-    const { data: allCategories } = await supabase.from("categories").select("id, name, slug, parent_id")
-
-    if (allCategories) {
-      const categoryMap = new Map<string, Category>()
-      const topLevelCategories: Category[] = []
-      allCategories.forEach((category) => {
-        const typedCategory: Category = { ...category, subcategories: [] }
-        categoryMap.set(typedCategory.id, typedCategory)
-      })
-      allCategories.forEach((category) => {
-        if (category.parent_id) {
-          const parent = categoryMap.get(category.parent_id)
-          if (parent) {
-            const child = categoryMap.get(category.id)!
-            parent.subcategories?.push(child)
-          }
-        } else {
-          const topLevelCat = categoryMap.get(category.id)!
-          topLevelCategories.push(topLevelCat)
-        }
-      })
-      categories = topLevelCategories
-    }
-  }
-  return { user: session, categories: categories, hasAccess }
+  return session
 }
 
 // --- THE ROOT LAYOUT COMPONENT ---
@@ -91,7 +62,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const { user, categories, hasAccess } = await getNavData()
+  const user = await getSession()
 
   return (
     <html lang="en">
@@ -106,16 +77,10 @@ export default async function RootLayout({
         )} */}
         <Providers serverSession={user}>
           <div className="min-h-screen flex flex-col">
-            <Suspense fallback={<div>Loading...</div>}>
-              <Navbar hasAccess={hasAccess} />
-              <CategoryNav
-                initialUser={user ? user.profile : null}
-                initialCategories={categories}
-                hasAccess={hasAccess}
-              />
-              <main className="flex-1">{children}</main>
-              <Footer />
-            </Suspense>
+            <Navbar />
+            <CategoryNav user={user ? user.profile : null} />
+            <main className="flex-1">{children}</main>
+            <Footer />
           </div>
         </Providers>
         <Analytics />

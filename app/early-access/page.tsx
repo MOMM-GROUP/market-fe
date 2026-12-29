@@ -11,7 +11,7 @@ import type { Metadata } from "next"
 export const metadata: Metadata = {
   title: "Join the Waitlist - MOMM Early Access",
   description:
-    "Be among the first to experience economic justice through commerce. Join the MOMM waitlist for early access to ethical shopping.",
+    "Join the MOMM waitlist and we'll tell you when it opens.",
   alternates: {
     canonical: "https://www.momm.group/early-access",
   },
@@ -90,7 +90,7 @@ export default async function EarlyAccessPage() {
           </div>
           <CardTitle className="text-3xl font-bold">Join the Movement</CardTitle>
           <CardDescription className="text-lg">
-            MOMM is launching soon. Be among the first to experience economic justice through commerce.
+            MOMM is opening soon. Leave your email and we&rsquo;ll tell you when.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -101,14 +101,14 @@ export default async function EarlyAccessPage() {
                 <ShoppingBag className="h-6 w-6 text-teal-600" />
               </div>
               <h3 className="font-semibold">Shop Ethically</h3>
-              <p className="text-sm text-muted-foreground">Verified ethical products</p>
+              <p className="text-sm text-muted-foreground">Find products by your values</p>
             </div>
             <div className="text-center space-y-2">
               <div className="mx-auto w-12 h-12 bg-orange-100 rounded-full flex items-center justify-center">
                 <Users className="h-6 w-6 text-orange-600" />
               </div>
               <h3 className="font-semibold">Build Together</h3>
-              <p className="text-sm text-muted-foreground">Earn profit share</p>
+              <p className="text-sm text-muted-foreground">Help shape MOMM</p>
             </div>
             <div className="text-center space-y-2">
               <div className="mx-auto w-12 h-12 bg-pink-100 rounded-full flex items-center justify-center">

@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { User, Mail, Phone, MapPin, Calendar, ArrowLeft, Save, Package, Heart, ShoppingCart } from "lucide-react"
+import { User, Mail, Phone, MapPin, Calendar, ArrowLeft, Save, Heart } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/context/AuthContext"
@@ -159,22 +159,15 @@ export default function ProfilePage() {
                 <CardTitle>Quick Actions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-2">
-                <Link href="/orders" className="block">
-                  <Button variant="outline" className="w-full justify-start bg-transparent">
-                    <Package className="h-4 w-4 mr-2" />
-                    View Orders
-                  </Button>
-                </Link>
                 <Link href="/favorites" className="block">
                   <Button variant="outline" className="w-full justify-start bg-transparent">
                     <Heart className="h-4 w-4 mr-2" />
                     My Favorites
                   </Button>
                 </Link>
-                <Link href="/cart" className="block">
+                <Link href="/shopping-profile" className="block">
                   <Button variant="outline" className="w-full justify-start bg-transparent">
-                    <ShoppingCart className="h-4 w-4 mr-2" />
-                    Shopping Cart
+                    My Shopping Profile
                   </Button>
                 </Link>
               </CardContent>
