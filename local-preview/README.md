@@ -40,9 +40,9 @@ The connection to Supabase is encrypted. To also check the server's certificate,
 
 `node build-catalog.mjs --out ../public/catalog` writes the catalog as plain files, so the public site needs no database login:
 
-- `list/<category>.json`: one short record per product in that category, for the shop page and its filters. Stored as one column per field to keep it small.
+- `list/<category>.json`: one short record per product in that category, for the shop page and its filters. Stored as one column per field to keep it small. A category with more than 3,000 products comes in `parts` (`<category>.json`, `<category>-2.json` and so on), best products first, so the page can start with the first one.
 - `p/<first 3 characters of the id>.json`: the full products whose ids start that way.
-- `info.json`: when it was built, how many products, whether it is private, and the categories with their file names and counts.
+- `info.json`: when it was built, how many products, whether it is private, and the categories with their file names, counts and number of parts.
 
 Only products with `show_on_site` set to true are written. If the database view doesn't have that column, nothing is written. `--private` includes unapproved products, for a copy behind a sign-in. `--photos <folder>` copies the saved Sustaimarket photos into `photo/`, named by product id. If they will be hosted elsewhere, add `--photo-url <address>` and upload that folder there. The certificate lists visitors may see are named in `SHOWN` at the top of the script. Git ignores `public/catalog`.
 

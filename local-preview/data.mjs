@@ -303,6 +303,16 @@ const NAME_FIXES = [
   ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt|bralette)s?\b|\bpants\b|\bslip dress|\bhipster\b/],
   ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
 ]
+// The same, where the shop's own type says it. Checked against "type | name".
+const TYPE_AND_NAME_FIXES = [
+  ["Vitamins and wellness", ["Clothing"], /^[^|]*\b(?:phyto-?caps|capsules|softgels|gummies)\b/],
+  ["Baby and kids", ["Phones and tech", "Clothing", "Food and drink", "Furniture", "Shoes"], /^(?:scooter|spares)\b|^[^|]*\bboard games?\b|\bjigsaw puzzle\b/],
+  ["Makeup", ["Clothing", "Phones and tech"], /^(?:gel nail polish|nail care|base coats?|effect coats?)\b/],
+  ["Face", ["Clothing", "Food and drink"], /\blip (?:oil|balm|butter|elixir)\b/],
+  ["Mouth care", ["Food and drink"], /\b(?:toothpaste|zahnpasta)\b/],
+  ["Kitchen and dining", ["Food and drink"], /\bnut milk bags?\b/],
+  ["Other", ["Jewelry"], /^contacts-/],
+]
 const PET = /\b(?:pets?|dogs?|cats?|pupp(?:y|ies)|canine|feline|equine|horses?|dawg|k9|paws?)\b/
 const BABY_CARE = /\bteeth|^(?=.*\bbab(?:y|ies)\b).*\b(?:oil|powder|lotion|cream|wash|balm|wipes?|shampoo|spray)\b/
 const SNACK = /^(?!.*(?:extract|\w*powder|capsules|pre-?workout)).*\b(?:bars?|cookies?|coffee|popcorn|sweetener|creamer|wafers?|snacks?|jerky|sticks? of honey|tea bags?|energy drink|sparkling|cans?)\b/
@@ -318,7 +328,8 @@ export function grouped(groups, own, name = "", type = "") {
     ? "supplements"
     : Object.keys(GROUPS).find((g) => all.includes(g) && (g !== "baby_kids" || kids))
   const found = !group || GROUPS[group].includes(own) ? own : GROUPS[group][0]
-  return NAME_FIXES.find(([, from, re]) => from.includes(found) && re.test(full))?.[0] || found
+  const both = `${type.toLowerCase()} | ${full}`
+  return (NAME_FIXES.find(([, from, re]) => from.includes(found) && re.test(full)) || TYPE_AND_NAME_FIXES.find(([, from, re]) => from.includes(found) && re.test(both)))?.[0] || found
 }
 
 const NAMES = { "the honest company": "The Honest Company", "organic cotton mart": "Organic Cotton Mart" }
