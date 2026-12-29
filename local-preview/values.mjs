@@ -1,6 +1,7 @@
 // Turns a catalog product into the short record the values map, quiz and filters use.
 import { facets, isShoe } from "./facets.mjs"
 import { HOME_CATEGORIES, homeKind } from "./home.mjs"
+import { KIND_CATEGORIES, kindOf } from "./kinds.mjs"
 import { contradicted, supplementKind, testEvidence } from "./supplements.mjs"
 
 // Which evidence counts for what is in public/rules.js. This file only decides which evidence a product has.
@@ -213,6 +214,7 @@ function kind({ category, type, name, details }) {
   if (home && home.category === category) return home.kind
   if (HOME_CATEGORIES.includes(category)) return null
   if (category === "Vitamins and wellness") return supplementKind(name, type, details.supplement_kind)
+  if (KIND_CATEGORIES.includes(category)) return kindOf(category, name, type)
   if (!type || category === "Clothing" || NOT_A_KIND.test(type)) return null
   // "JEWELRY", "jewelry" and "Jewelry" are one label.
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()

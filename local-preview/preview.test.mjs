@@ -9,6 +9,7 @@ import { bedSizes, facets, rugSize, shoeSizes, wearSize } from "./facets.mjs"
 import { homeCategory, homeKind } from "./home.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
 import { mergeRepeats } from "./repeats.mjs"
+import { fromAge, kindOf, longestSide, ownCategory } from "./kinds.mjs"
 import { healthGoals, supplementKind, testClaims, testEvidence } from "./supplements.mjs"
 
 const uid = "example.com:1"
@@ -556,4 +557,34 @@ test("outside supplements a repeat needs the same scent, color, audience and bar
   assert.equal(left(item("dr.com", "Socks", { gender_or_audience: ["men"] }), item("b.com", "Socks", { gender_or_audience: ["women"] }, "B")), 2)
   assert.equal(left(item("dr.com", "Wash"), item("dr.com", "Wash")), 2)
   assert.equal(left({ ...item("dr.com", "Aloe Gel"), brand: "Dr Bronner’s" }, item("b.com", "Aloe Gel", {}, "B")), 2)
+})
+
+test("eyewear and sports gear leave the groups they were in, and nothing else does", () => {
+  assert.equal(ownCategory("Other", "Micaela", "optical"), "Eyewear")
+  assert.equal(ownCategory("Clothing", "Eve Sunglasses", "Sunglasses"), "Eyewear")
+  assert.equal(ownCategory("Bath and body", "Zonnebrandcrème SPF50 100ml", "Sun"), "Bath and body")
+  assert.equal(ownCategory("Other", "Rio Match Futsal Ball", "Futsal Balls"), "Sports and outdoors")
+  assert.equal(ownCategory("Home and garden", "Upcycled Yoga Mat", "Best Seller"), "Sports and outdoors")
+  assert.equal(ownCategory("Home and garden", "Fall Football Towel", null), "Home and garden")
+  assert.equal(ownCategory("Kitchen and dining", "Sports Water Bottle", "Water Bottles"), "Kitchen and dining")
+  assert.equal(homeCategory("Furniture", "Fabric Raised Garden Bed (3 cubic ft)", ""), "Home and garden")
+  const other = build({ origin: "t", details: [], certifications: [], products: [{ product_uid: "a:1", brand: "M", name: "Micaela", product_type: "optical" }] }).products[0]
+  assert.equal(other.category, "Eyewear")
+})
+
+test("toys, puzzles, pets and paper goods get a kind", () => {
+  const kind = (c, n, t) => kindOf(c, n, t)
+  assert.equal(kind("Baby and kids", "Lyme Regis 1000 Piece Jigsaw Puzzle", "1000 Piece Jigsaw Puzzle"), "Puzzles")
+  assert.equal(kind("Pets", "Winnie Lou Dog Treats - Organic Peanut Butter", "Dog Treat"), "Treats")
+  assert.equal(kind("Pets", "DOG Poncho - Blush", ""), "Coats and sweaters")
+  assert.equal(kind("Books and paper", "Birthday Card", "Greeting Card"), "Cards and envelopes")
+  assert.equal(kind("Clothing", "Tee", ""), null)
+})
+
+test("ages, pieces and the longest side are read only when stated", () => {
+  assert.equal(fromAge("Ages 3+"), 3)
+  assert.equal(fromAge("36+ months"), 3)
+  assert.equal(fromAge("Lovely for all"), null)
+  assert.equal(longestSide("10” x 7.5” x 2.5”"), 10)
+  assert.equal(longestSide("A roomy tote"), null)
 })

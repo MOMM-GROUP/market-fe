@@ -516,7 +516,7 @@ function sizeAt(v) {
     letter = SIZE_ORDER.indexOf(v)
   if (letter >= 0) return letter - 100
   if (/^(Women’s|Men’s|EU|UK) /.test(v)) return { W: 3000, M: 4000, U: 5000, E: 6000 }[v[0]] + n
-  if (v === "Newborn") return -1
+  if (v === "Newborn" || v === "From birth") return -1
   if (/month/.test(v)) return n
   if (/^\d+T$|year|and up$/.test(v) && !/SPF/.test(v)) return 24 + n * 12
   return 2000 + n + (/^(Over|Large)/.test(v) ? 0.5 : 0)
