@@ -1,12 +1,14 @@
+import fs from "node:fs"
 import { mergeSizes } from "./sizes.mjs"
 import test from "node:test"
 import assert from "node:assert/strict"
 import http from "node:http"
-import { build, category, grouped } from "./data.mjs"
+import { applyFixes, build, category, grouped } from "./data.mjs"
 import { createServer } from "./server.mjs"
 import { bedSizes, facets, rugSize, shoeSizes, wearSize } from "./facets.mjs"
 import { homeCategory, homeKind } from "./home.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
+import { testClaims } from "./supplements.mjs"
 
 const uid = "example.com:1"
 const store = build({
@@ -312,7 +314,7 @@ test("reads category details from collected fields first, then the name", () => 
   assert.deepEqual(read("Hair", "Rosemary Shampoo for Curly Hair - 2 Pack, 12 oz"), {
     pack_count: ["2 to 3"], scent: ["Mint and eucalyptus"], hair_type: ["Curly or coily"], size_group: ["Regular, up to 12 oz"],
   })
-  assert.deepEqual(read("Vitamins and wellness", "Zinc Gummies - 90 Count").serving_count, ["61 to 120"])
+  assert.deepEqual(read("Vitamins and wellness", "Zinc Gummies - 90 Count").piece_count, ["61 to 120"])
   assert.deepEqual(read("Mouth care", "Mint Toothpaste - Fluoride-Free").fluoride, ["No fluoride"])
   assert.deepEqual(read("Furniture", "Oak Desk", { room: ["Office"], width: { inches: 24.5, original: "62 cm" } }), { room: ["Office"], width: 24.5 })
   assert.deepEqual(read("Laundry and cleaning", "Dry Skin Soap"), {})
@@ -438,4 +440,63 @@ test("reads furniture, bedding and candle details", () => {
   assert.equal(read("Bags and wallets", { material: ["wool", "leather"], material_percentages: ["100% wool"], other_part_materials: [{ part: "panels", percentages: ["100% leather"] }], part_materials: [{ part: "back", materials: ["leather"] }] }).ox, 1)
   assert.equal(read("Fragrance and candles", cotton, "Massage Candle").o, undefined)
   assert.deepEqual(read("Fragrance and candles", { material: ["beeswax", "cotton"], wick: ["cotton"], wax_type: ["beeswax"] }, "Candle").o, ["beeswax"])
+})
+
+const supplement = (details, name = "Thing", category = "Vitamins and wellness", type = "") => valuesRecord({ id: "1", name, type, category, shops: [], certifications: [], productCertifications: [], images: [], details })
+test("a brand's own testing claim never counts as a certifier's record", () => {
+  const e = (...marks) => supplement({ testing_mark_claimed: marks }).e
+  for (const marks of [["NSF Certified for Sport®"], ["USP Verified"], ["NSF Certified"], ["third-party tested"], ["Clean Label Project Certified"]]) assert.ok(!e(...marks).includes("nsfsport"), marks[0])
+  assert.deepEqual(e("Keep your standards high: NSF Certified for Sport®"), ["testsport", "testlabel"])
+  assert.deepEqual(e("NSF Contents Certified"), ["testlabel"])
+  assert.deepEqual(e("NSF Certified: Melatonin may cause drowsiness"), ["testsay"])
+  assert.deepEqual(e("3rd Party Tested for purity"), ["testsay"])
+  // Store banners, links to other goods, factories and clinics say nothing about this product.
+  for (const s of ["CHRISTMAS Up to 70% off: NSF Certified for Sport® Free shipping $99+", "Shop NSF Certified for Sport®Learn More", "See all NSF certified supplements", "Made in an NSF GMP certified facility", "Third-Party Verified Clinic", "Rated the #1 Mushroom brand by ConsumerLab"]) assert.equal(e(s), undefined, s)
+  assert.deepEqual(testClaims(["NSF Certified: Melatonin may cause drowsiness", "NSF Certified: Do not take when driving"]), ["NSF Certified"])
+  const GOAL = new Function(fs.readFileSync(new URL("./public/rules.js", import.meta.url), "utf8") + "; return GOAL")()
+  const audited = Object.values(GOAL).filter((g) => g.of.includes("nsfsport"))
+  assert.ok(audited.length && audited.every((g) => !g.of.some((k) => /^test/.test(k))))
+})
+
+test("reads supplement servings, purpose, kind and what is left out", () => {
+  const r = supplement({ serving_size: "2 Capsules", unit_count: [{ count: 120, original: "120 Capsules" }], dietary: ["dairy-free", "soy-free", "keto"], allergens: "Contains Soy" }, "Sleep Support Magnesium")
+  assert.deepEqual(r.f.serving_count, ["31 to 60"])
+  assert.deepEqual(r.f.piece_count, ["61 to 120"])
+  assert.deepEqual(r.f.form, ["Capsules"])
+  assert.deepEqual(r.f.health_goal, ["Sleep"])
+  assert.deepEqual(r.f.dietary, ["Keto"])
+  assert.equal(r.t, "Minerals")
+  assert.ok(r.s.includes("dairy-free") && !r.s.includes("soy-free"))
+  assert.deepEqual(supplement({ dietary: ["vegan", "dairy-free"] }, "Grass-Fed Whey Protein").s, undefined)
+  assert.ok(supplement({ dietary: ["vegan"], allergens: "milk, eggs, peanuts, tree nuts, soy, wheat" }, "Pea Protein").s.includes("vegan"))
+  assert.equal(supplement({ serving_count: 30 }, "Greens - 90 Capsules").f.serving_count[0], "21 to 30")
+  assert.equal(supplement({ health_goal: ["Suitable For_Pregnancy"] }, "Zinc").f?.health_goal, undefined)
+  assert.equal(grouped(["supplements", "baby_kids"], "Other", "Kids Multivitamin Gummies"), "Vitamins and wellness")
+  assert.equal(grouped(["pets", "supplements"], "Pets", "Horse Chestnut Extract"), "Vitamins and wellness")
+  assert.equal(grouped(["pets", "supplements"], "Pets", "Hip Chews for Dogs"), "Pets")
+  assert.equal(grouped(["supplements", "baby_kids"], "Baby and kids", "Johnson's Baby Creamy Oil - Vitamin E"), "Baby and kids")
+  assert.equal(grouped(["supplements", "food"], "Other", "Protein Bar (12 Pack)"), "Food and drink")
+})
+
+test("fixes made after an export are applied, and removed products are left out", () => {
+  const out = applyFixes(
+    { products: [{ product_uid: "a" }, { product_uid: "b" }], details: [{ product_uid: "a", field: "material", value: ["x"] }, { product_uid: "a", field: "size", value: "S" }, { product_uid: "b", field: "size", value: "M" }] },
+    [{ action: "set", product_uid: "a", field: "material", value: ["y"] }, { action: "remove", product_uid: "a", field: "size" }, { action: "set", product_uid: "a", field: "maker", value: "Z" }],
+    new Set(["b"]),
+  )
+  assert.deepEqual(out.products, [{ product_uid: "a", maker: "Z" }])
+  assert.deepEqual(out.details.map((d) => [d.field, d.value]), [["material", ["y"]]])
+})
+
+test("odd home items land where they belong", () => {
+  assert.equal(grouped(["home"], "Home and garden", "Half-Sheet Baking Parchment Paper"), "Kitchen and dining")
+  assert.equal(grouped(["home"], "Home and garden", "Navitas Naturals Nori Sheets"), "Food and drink")
+  assert.equal(grouped(["furniture"], "Furniture", "The Vermont Farm Table Cookbook"), "Books and paper")
+  assert.equal(grouped(["furniture"], "Furniture", "Vintage Atomic Age Perpetual Desk Calendar"), "Books and paper")
+  assert.equal(homeCategory("Furniture", "Linen Table Set: Tablecloth and Napkins", ""), "Kitchen and dining")
+  assert.equal(homeCategory("Furniture", "Down Bed Insert Bundle", ""), "Bedding and mattresses")
+  assert.deepEqual(bedSizes(["Alaskan King", "King"]), ["Alaskan king", "King"])
+  const cotton = { material: ["cotton"], material_percentages: ["100% Organic Cotton"] }
+  assert.equal(supplement(cotton, "Organic Cotton Waterproof Pillow Protectors", "Bedding and mattresses").ox, 0)
+  assert.equal(supplement({ ...cotton, material_percentages: ["100% Leather"], material: ["cotton"] }, "Canvas Sneaker", "Shoes").o.includes("leather"), true)
 })

@@ -2,6 +2,8 @@
 // Collected fields come first. When a field is missing, the listing's name is read, which often states it.
 // Which filter shows in which category is in public/rules.js.
 
+import { healthGoals, pieces, servings } from "./supplements.mjs"
+
 const list = (v) => (v == null || v === "" ? [] : [v].flat().map((x) => (typeof x === "object" ? x?.original : x)).filter((x) => x != null).map(String))
 const pickAll = (rules, text) => rules.filter(([, re]) => re.test(text)).map(([label]) => label)
 const range = (n, steps) => steps.find(([max]) => n <= max)[1]
@@ -33,8 +35,8 @@ const HAIR = [
   ["Color-treated", /colou?r[- ](treated|safe|protect)|blonde/], ["Oily", /oily|greasy/], ["Frizzy", /frizz/], ["All hair types", /all hair/],
 ]
 const DIET = [
-  ["Sugar-free", /sugar[- ]free|no sugar|zero sugar/], ["Keto", /\bketo/], ["Kosher", /kosher/], ["Halal", /halal/],
-  ["Dairy-free", /dairy[- ]free/], ["Soy-free", /soy[- ]free/], ["Nut-free", /nut[- ]free/], ["Caffeine-free", /caffeine[- ]free|decaf/],
+  ["Keto", /\bketo/], ["Kosher", /kosher/], ["Halal", /halal/],
+  ["No added sugar", /no added sugar/],
 ]
 const BEDS = [["Crib", /\bcrib\b/], ["Twin", /\btwin\b/], ["Full", /\bfull\b(?! (coverage|size))/], ["Queen", /\bqueen\b/], ["King", /\bking\b/]]
 const FEATURES = [
@@ -106,8 +108,6 @@ function fromName(name, category) {
   const oz = ounces(n)
   if (oz && PERSONAL.has(category)) out.size_group = [range(oz, SIZES)]
   if (oz && is("Kitchen and dining") && /bottle|tumbler|mug|cup/.test(n)) out.capacity = [range(oz, HOLDS)]
-  const count = is("Vitamins and wellness") && number(/(\d+)\s*(?:count|ct|capsules|softgels|tablets|gummies|caplets|caps|chews)\b/, n)
-  if (count) out.serving_count = [range(count, [[30, "Up to 30"], [60, "31 to 60"], [120, "61 to 120"], [Infinity, "Over 120"]])]
   const loads = is("Laundry and cleaning") && number(/(\d+)\s*loads?\b/, n)
   if (loads) out.loads = [range(loads, [[32, "Up to 32"], [64, "33 to 64"], [Infinity, "65 or more"]])]
   return out
@@ -117,7 +117,7 @@ function fromName(name, category) {
 const WORDS = `gender_or_audience garment_type fit length sleeve neckline rise pattern shoe_type shoe_width occasion room bed_size firmness finish
   indoor_outdoor shape seats skin_type hair_type skin_concern shade form dietary roast animal life_stage pet_size diaper_size metal
   wood_type weave wax_type wick fill mattress_type rug_construction bulb_base stone coating ring_size cup_size bristle power_source use key_nutrients phone_model`.split(/\s+/)
-export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride burn_time oven_max_temperature warranty weight_capacity part_materials scent_notes".split(" ")]
+export const COLLECTED = [...WORDS, ..."clothing_size size_group shoe_size age_range pack_count waist inseam heel_height thread_count assembly capacity spf caffeine serving_count loads absorbency fluoride health_goal burn_time oven_max_temperature warranty weight_capacity part_materials scent_notes".split(" ")]
 export const MEASURED = ["width", "depth", "height"]
 const YES = { dishwasher_safe: "Dishwasher safe", microwave_safe: "Microwave safe", oven_safe: "Oven safe", leakproof: "Leakproof", insulated: "Insulated", induction: "Works on induction" }
 export const COLLECTED_YES = Object.keys(YES)
@@ -137,10 +137,10 @@ const SAME = {
   shape: same({ Rectangle: "rectangular, cross sewn rectangle, concentric rectangle, vertical stripe rectangle, runner" }),
   mattress_type: same({ "Memory foam": "foam" }),
   fill: same({ Down: "feather and down, feather", Cotton: "organic cotton", Latex: "natural latex", Foam: "memory foam", "Down alternative": "corn fiber, kapok" , Buckwheat: "buckwheat hulls" }),
-  key_nutrients: same({ Probiotic: "probiotics", Prebiotic: "prebiotics", "Omega-3": "omega 3", "Vitamin D": "vitamin d, vitamin d3, vitamin d2", "Vitamin B complex": "b-complex" }),
+  key_nutrients: same({ Probiotic: "probiotics", Prebiotic: "prebiotics", "Omega-3": "omega 3", "Vitamin D": "vitamin d, vitamin d3, vitamin d2", "Vitamin B complex": "b-complex", Turmeric: "curcumin" }),
 }
 // These are claims, and have their own filters.
-const CLAIMED = /^(vegan|vegetarian|gluten-free|non-gmo)$/
+const CLAIMED = /^(vegan|vegetarian|gluten-free|non-gmo|dairy-free|soy-free|nut-free|sugar-free)$/
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
 const nutrient = (s) => cap(s).replace(/\b(dha|epa|gaba|5-htp)\b/i, (x) => x.toUpperCase()).replace(/^Vitamin ([a-z]\d*)$/, (_, x) => "Vitamin " + x.toUpperCase()).replace(/^Coq/, "CoQ")
 const diaper = (s) => (/^(nb|newborn)/i.test(s) ? "Newborn" : s.replace(/^(?:size )?(\d).*/i, "Size $1"))
@@ -158,7 +158,7 @@ const homeFinish = (v) => [...new Set(list(v).filter((s) => !/fabric|leather/i.t
 
 // Bed sizes, which shops write in many ways: "Cal. King with Frost Cooling Cover", "TXL", "Full/Queen (96\"x96\")", "Eastern King".
 const BED_SIZES = [
-  ["California king", /\b(?:cal(?:ifornia)?|ca)\.?[ -]?king|\bck\b/], ["Split king", /split (?:cal\w*\.? )?k(?:ing)?\b/], ["Twin XL", /\btwin[ -]?xl\b|\btxl\b|\b(?:xl|extra long)[ -]twin/],
+  ["Alaskan king", /\balaskan?[ -]king/], ["California king", /\b(?:cal(?:ifornia)?|ca)\.?[ -]?king|\bck\b/], ["Split king", /split (?:cal\w*\.? )?k(?:ing)?\b/], ["Twin XL", /\btwin[ -]?xl\b|\btxl\b|\b(?:xl|extra long)[ -]twin/],
   ["Crib", /\bcrib\b/], ["Toddler", /\btoddler\b/], ["Queen", /\bqueen\b|\bqn\b/], ["Full", /\bfull\b(?! size)|\bfull size\b|\bdouble\b/],
   ["King", /\bking\b/], ["Twin", /\btwin\b|\bsingle\b/],
 ]
@@ -302,7 +302,6 @@ const AMOUNTS = {
   spf: (v) => within(inner(v, "spf"), SPF),
   capacity: (v) => within(inner(v, "fl_oz"), HOLDS),
   pack_count: (v) => within(firstNumber(v).filter((n) => n > 1), [[3, "2 to 3"], [9, "4 to 9"], [Infinity, "10 or more"]]),
-  serving_count: (v) => within(firstNumber(v), [[30, "Up to 30"], [60, "31 to 60"], [120, "61 to 120"], [Infinity, "Over 120"]]),
   loads: (v) => within(firstNumber(v), [[32, "Up to 32"], [64, "33 to 64"], [Infinity, "65 or more"]]),
   thread_count: (v) => within(firstNumber(v), [[399, "Under 400"], [799, "400 to 799"], [Infinity, "800 and up"]]),
   burn_time: (v) => within(inner(v, "hours_max"), [[30, "Up to 30 hours"], [50, "31 to 50 hours"], [Infinity, "Over 50 hours"]]),
@@ -346,6 +345,16 @@ export function facets(p) {
     // "9D" gives the width too.
     if (!out.shoe_width) put("shoe_width", good(list(d.sizes_available ?? d.shoe_size).map((v) => /^\d+(?:\.5)?\s*([A-E]{1,3})$/.exec(v)?.[1])).map(width))
   } else if (WORN.has(p.category)) put("clothing_size", sizes(wearSize, "sizes_available", "clothing_size", "size_group", "size"))
+  if (p.category === "Vitamins and wellness") {
+    put("health_goal", healthGoals(p.name, p.type, d.health_goal))
+    const doses = servings(p.name, d)
+    if (doses) out.serving_count = [range(doses, [[20, "Up to 20"], [30, "21 to 30"], [60, "31 to 60"], [100, "61 to 100"], [Infinity, "Over 100"]])]
+    const count = pieces(p.name, d)
+    if (count) out.piece_count = [range(count, [[30, "Up to 30"], [60, "31 to 60"], [120, "61 to 120"], [Infinity, "Over 120"]])]
+    // The label often names the form only in "Serving size: 2 capsules" or "90 Count, gummies".
+    if (!out.form?.length) put("form", pickAll(FORMS, [d.serving_size, d.size, d.unit_count].flatMap(list).join(" ; ").toLowerCase()).filter((f) => /^(?:Gummies|Capsules|Softgels|Tablets|Chews)$/.test(f)).slice(0, 1))
+    if (!out.caffeine && /caffeine[- ]free|decaf/i.test(p.name)) out.caffeine = ["Caffeine-free"]
+  }
   if (HOME.has(p.category)) {
     const sized = ["sizes_available", "size", "bed_size"].map((f) => list(d[f]))
     delete out.finish
