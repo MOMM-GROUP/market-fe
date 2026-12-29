@@ -25,6 +25,15 @@ Sustaimarket photos come from the saved photo folder when available. Other photo
 
 The connection to Supabase is encrypted. To also check the server's certificate, download it from the Supabase dashboard and set `MOMM_PREVIEW_CA_FILE` to its path.
 
+## Secondhand page
+
+`/secondhand` searches every connected site at once and leaves out the brands and fabrics the shopper never wants. Listings are fetched when someone searches and are never saved to Supabase.
+
+- **eBay**: put `EBAY_CLIENT_ID` and `EBAY_CLIENT_SECRET` in `~/.momm-preview/preview.env`, plus `EBAY_CAMPAIGN_ID` once there is a Partner Network campaign. Real listings need eBay's approval. `EBAY_SANDBOX=1` uses eBay's test listings.
+- **Other sites**: save the product feed a site gives its affiliates as a `.csv` or tab-separated `.tsv` file in `~/.momm-preview/secondhand-feeds`, named after the site, such as `Vestiaire_Collective.csv`. Column names are matched in `secondhand.mjs`.
+- Only official connections and feeds belong here. Don't add scrapers.
+- `public/fabrics.js` holds the fabric names and the rules for leaving a listing out.
+
 ## Values map, quiz and filters
 
 - `public/rules.js`: which certificate or claim counts for which filter and map piece, how well each label is checked, and which filters show in which category.

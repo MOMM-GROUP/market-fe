@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Secondhand | MOMM Market preview</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f172a);--ink:light-dark(#16202e,#f1f5f9);--mute:light-dark(#506073,#a9b7c9);--line:light-dark(#d8e0e9,#33435a);--card:light-dark(#fff,#1a2538);--teal:light-dark(#0b7a70,#2dd4bf);--wash:light-dark(#e6f4f2,#143a3c);--btn:#0b7a70}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}.note{background:#ff6b6b;color:#2a0808;font-size:14px;font-weight:500}.note .in{padding-block:8px}
+header .in{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px;padding-block:8px}header a{line-height:44px;text-decoration:none;font-weight:500;color:var(--ink)}header .logo{font-size:20px;font-weight:800;margin-right:auto}header [aria-current]{color:var(--teal);font-weight:600}
+:focus-visible{outline:3px solid #06b6d4;outline-offset:2px}a{color:var(--teal)}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.06;letter-spacing:-.025em;margin:0 0 16px}h2{font-size:24px;line-height:1.2;margin:0}h3{font-size:16px;margin:0 0 8px}p{margin:0 0 12px;max-width:68ch}.mu{color:var(--mute)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;min-height:44px;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:0 16px;font-weight:600}.pri{background:var(--btn);border-color:var(--btn);color:#fff}
+input[type=text],input[type=number],select{min-height:44px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px}
+.top{background:var(--wash)}.top .in{padding-block:clamp(20px,3vw,36px)}.row{display:flex;gap:8px;align-items:end}.row label{flex:1}
+.shop{display:grid;grid-template-columns:290px minmax(0,1fr);gap:clamp(18px,3vw,40px);padding-block:clamp(24px,4vw,44px)}
+.side section{border-top:1px solid var(--line);padding:14px 0}.ck{display:flex;align-items:center;gap:9px;min-height:38px;font-size:15px;cursor:pointer}.ck input{width:20px;height:20px;accent-color:var(--btn);flex:none;margin:0}
+.fab{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:0 14px;align-items:center;font-size:15px}.fab input{width:20px;height:20px;accent-color:var(--btn);margin:9px auto;display:block}.fab b{font-size:13px;font-weight:600;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.chips button{min-height:38px;border-radius:99px;font-size:14px;font-weight:500;background:var(--wash);border:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-bottom:12px}.bar label{width:200px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:16px;margin-top:14px}
+.p{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}.p a{color:inherit;text-decoration:none;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.p a:hover{color:var(--teal)}.p small{font-size:14px}.p button{min-height:38px;margin-top:8px;font-size:14px;font-weight:500}.p .r{display:flex;justify-content:space-between;gap:8px;margin-top:auto;padding-top:8px;font-weight:600}
+.pic{aspect-ratio:1;border-radius:12px;overflow:hidden;background:#f1f5f7;display:grid;place-items:center;margin-bottom:8px}.pic img{width:100%;height:100%;object-fit:contain}.pic span{font-weight:700;font-size:18px;color:#0f3d3a;padding:16px;text-align:center}
+.box{background:var(--wash);border-radius:14px;padding:18px 20px}
+@media(max-width:860px){.shop{grid-template-columns:minmax(0,1fr)}}@media(min-width:861px){#fb{display:none}#side{display:block!important}}@media(max-width:560px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.p .r{flex-direction:column;gap:0}}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="note"><div class="in">Private preview on this computer. Nothing here has been reviewed yet.</div></div>
+<header><div class="in"><a class="logo" href="/">MOMM Market</a><a href="/#values">My values</a><a href="/#shop">Products</a><a href="/secondhand" aria-current="page">Secondhand</a></div></header>
+<main>
+<div class="top"><div class="in"><h1>Secondhand, minus what you never want</h1><form class="row" id="find"><label>What are you looking for?<input type="text" id="q" maxlength="100" required placeholder="linen dress"></label><button class="pri">Search</button></form></div></div>
+<div class="in shop">
+ <button id="fb" type="button" aria-expanded="false" aria-controls="side">Show filters</button>
+ <aside class="side" id="side" aria-label="Filters" style="display:none">
+  <section><form class="row" id="nob"><label><h3>Never show these brands</h3><input type="text" id="b" placeholder="Shein, Forever 21"></label><button>Add</button></form><div class="chips" id="bs"></div></section>
+  <section><div class="fab" id="fab"></div><label class="ck"><input type="checkbox" id="need">Hide listings with no fabric given</label></section>
+  <section><h3>Color season</h3><select id="season" aria-label="Color season"><option value="">Any</option></select></section>
+  <section><h3>Color</h3><select id="color" aria-label="Color"><option value="">Any</option></select></section>
+  <section><label><h3>Size</h3><input type="text" id="size" placeholder="8 or M"></label></section>
+  <section><label><h3>Top price</h3><input type="number" id="max" min="0" placeholder="60"></label></section>
+  <section id="sitebox" hidden><h3>Site</h3><div id="sites"></div></section>
+ </aside>
+ <div><div class="bar"><h2 id="cnt" aria-live="polite"></h2><label>Sort by<select id="sort"><option value="">Mixed from every site</option><option value="lo">Price, low to high</option><option value="hi">Price, high to low</option></select></label></div><p class="mu" id="why"></p><div id="msg"></div><div class="grid" id="grid"></div><p style="text-align:center;max-width:none;margin-top:20px"><button id="more" type="button" hidden>Show more</button></p></div>
+</div></main>
+<script src="/rules.js"></script><script type="module" src="/secondhand.js"></script>
+</body></html>

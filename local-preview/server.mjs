@@ -6,6 +6,8 @@ import path from "node:path"
 import { pathToFileURL } from "node:url"
 import { loadRaw, build, certName } from "./data.mjs"
 import { valuesRecord } from "./values.mjs"
+import { search } from "./secondhand.mjs"
+import { SAMPLE } from "./secondhand-sample.mjs"
 
 // Sustaimarket photos saved on this computer. They are read in place because the download may still be running.
 const PHOTO_DIR =
@@ -22,12 +24,13 @@ function images(p) {
   return p.from === "Sustaimarket" && savedPhoto(number) ? [`/photo/${number}`, ...p.images.slice(1)] : p.images
 }
 const page = fs.readFileSync(new URL("./public/index.html", import.meta.url))
+const secondhand = fs.readFileSync(new URL("./public/secondhand.html", import.meta.url))
 
 const scripts = new Map(
-  ["icons.js", "rules.js", "app.js"].map((f) => [`/${f}`, fs.readFileSync(new URL(`./public/${f}`, import.meta.url))]),
+  ["icons.js", "rules.js", "app.js", "fabrics.js", "secondhand.js"].map((f) => [`/${f}`, fs.readFileSync(new URL(`./public/${f}`, import.meta.url))]),
 )
 
-export function createServer(store, port) {
+export function createServer(store, port, findSecondhand = search) {
   const { products, byId } = store
   const records = products.map((p) => [p, valuesRecord(p)])
   // The whole list goes to the page once, so filters answer without another request.
@@ -62,6 +65,15 @@ export function createServer(store, port) {
     if (url.pathname.startsWith("/photo/")) {
       const photo = savedPhoto(url.pathname.slice(7))
       return photo ? send(200, photo.type, fs.readFileSync(photo.file)) : send(404, "text/plain", "Not found")
+    }
+    if (url.pathname === "/secondhand") return send(200, "text/html; charset=utf-8", secondhand)
+    if (url.pathname === "/api/secondhand") {
+      if (url.searchParams.has("sample")) return json(SAMPLE)
+      const q = (url.searchParams.get("q") || "").trim().slice(0, 100)
+      return void findSecondhand(q).then(json, (e) => {
+        console.error(e.message)
+        json({ error: "Search failed" }, 500)
+      })
     }
     if (url.pathname === "/api/products") return json(shopList())
     if (url.pathname === "/api/product") {
