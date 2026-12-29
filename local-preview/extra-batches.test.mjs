@@ -28,3 +28,20 @@ test("batches that aren't in the database yet are added from the export files", 
   assert.equal(build(raw).products.length, 3)
   assert.throws(() => addBatches(raw, ["99"]), /batch 99/)
 })
+
+test("a batch's B Corp brands get their certification on their own products only", () => {
+  const row = (n, more) => ({ product_uid: `soap.com:${n}`, source: "soap.com", brand: "Soap Co", product: `Soap ${n}`, type: "Soap", ...more })
+  save("batch2_products_own_slim_2026-12-28_2000.jsonl.gz", [row(1)])
+  save("batch2_products_resold_slim_2026-12-28_2000.jsonl.gz", [row(2, { sold_for_other_maker: true, maker: "Other" })])
+  save("batch2_certifications_2026-12-28_2000.jsonl.gz", [
+    { site: "soap.com", certification: "B Corp", certifier: "B Lab", data_as_of: "2025-06", scope: "company" },
+    { site: "soap.com", certification: "COSMOS", scope: "company" },
+    { site: "pan.com", certification: "B Corp", data_as_of: "2020-01" },
+  ])
+  const loaded = { site: "pan.com", certification: "B Corp", data_as_of: "2025-06" }
+  const raw = addBatches({ origin: "t", products: [], details: [], certifications: [loaded], nameMatches: [] }, ["2"])
+  // The database's own record wins over the file's.
+  assert.deepEqual(raw.certifications.map((c) => [c.site, c.certification, c.data_as_of]), [["pan.com", "B Corp", "2025-06"], ["soap.com", "B Corp", "2025-06"]])
+  const shown = Object.fromEntries(build(raw).products.map((p) => [p.name, p.certifications.map((c) => c.certification)]))
+  assert.deepEqual(shown, { "Soap 1": ["B Corp"], "Soap 2": [] })
+})

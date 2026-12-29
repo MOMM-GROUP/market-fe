@@ -138,6 +138,8 @@ export function addBatches(raw, batches) {
   const known = new Set(raw.products.map((p) => p.product_uid))
   const added = new Map()
   const details = []
+  const certifications = [...raw.certifications]
+  const certified = new Set(certifications.map((c) => `${c.site}|${c.certification}`))
   for (const batch of batches) {
     // A batch can come in parts, such as batch13a and batch13b.
     const files = (kind) => latest(new RegExp(`^batch${batch}[a-z]?_${kind}_\\d{4}-.*\\.jsonl\\.gz$`))
@@ -151,10 +153,17 @@ export function addBatches(raw, batches) {
     }
     for (const file of files("details(_own|_resold)?"))
       for (const d of read(file)) if (added.has(d.product_uid) && DETAIL_FIELDS.has(d.field)) details.push(d)
+    // Only B Corp comes from files. Every other certification is checked in the database first.
+    for (const c of files("certifications").flatMap(read)) {
+      const key = `${c.site}|${c.certification}`
+      if (c.certification !== "B Corp" || certified.has(key)) continue
+      certified.add(key)
+      certifications.push(c)
+    }
   }
   const [rows, removed] = fixes()
   const more = applyFixes({ products: [...added.values()], details }, rows.filter((r) => added.has(r.product_uid) && (r.field === "maker" || DETAIL_FIELDS.has(r.field))), removed)
-  return { ...raw, products: [...raw.products, ...more.products], details: [...raw.details, ...more.details] }
+  return { ...raw, products: [...raw.products, ...more.products], details: [...raw.details, ...more.details], certifications }
 }
 
 function fromFiles() {
