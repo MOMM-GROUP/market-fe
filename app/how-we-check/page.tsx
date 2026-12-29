@@ -17,6 +17,9 @@ export default function HowWeCheckPage() {
         <li><strong>Checked by the group that gives out the label.</strong> Someone reviews paperwork, usually without a visit.</li>
         <li><strong>The brand&rsquo;s own word.</strong> The brand or seller says it, and we haven&rsquo;t seen outside proof.</li>
       </ul>
+      <p>
+        <Link href="/labels">See which labels are actually audited</Link>
+      </p>
       <h2>Company labels and product labels</h2>
       <p>
         A certification can cover a whole company or a single product. We say which. A certified shop doesn&rsquo;t make every

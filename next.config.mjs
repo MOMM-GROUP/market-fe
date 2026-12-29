@@ -1,5 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Works out titles before answering, so a product that is gone can answer 404.
+  htmlLimitedBots: /.*/,
   // MOMM links to the shops that sell each product, so there is no cart or checkout.
   async redirects() {
     return [
@@ -8,6 +10,7 @@ const nextConfig = {
         destination: "/products",
         permanent: false,
       })),
+      { source: "/categories", destination: "/products", permanent: false },
       { source: "/vendors/browse", destination: "/vendors", permanent: false },
       { source: "/certifications", destination: "/how-we-check", permanent: false },
       { source: "/certifications/:path*", destination: "/how-we-check", permanent: false },
