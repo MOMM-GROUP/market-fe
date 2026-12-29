@@ -513,7 +513,7 @@ document.addEventListener("click", (e) => {
 // Where a size comes in the list: letters, babies' sizes, children's, then numbers.
 function sizeAt(v) {
   const n = parseFloat(/[\d.]+/.exec(v)?.[0] ?? 0) * (/quarts$/.test(v) ? 32 : 1),
-    letter = SIZE_ORDER.indexOf(v)
+    letter = SIZE_ORDER.indexOf({ Small: "S", Medium: "M", Large: "L" }[v] || v)
   if (letter >= 0) return letter - 100
   if (/^(Women’s|Men’s|EU|UK) /.test(v)) return { W: 3000, M: 4000, U: 5000, E: 6000 }[v[0]] + n
   if (v === "Newborn" || v === "From birth") return -1

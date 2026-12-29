@@ -213,7 +213,7 @@ export async function loadRaw() {
 }
 
 const DETAIL_FIELDS = new Set([
-  ...COLLECTED, ...COLLECTED_YES, ...MEASURED, "where_to_buy", "brand_launched",
+  ...COLLECTED, ...COLLECTED_YES, ...MEASURED, "where_to_buy", "brand_launched", "recommended_age", "piece_count",
   ...  `claims ingredients rating made_in origin_claim packaging_material packaging packaging_recyclable
    packaging_refillable size scent flavor materials color ownership_claim dimensions warnings iso_standards
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
@@ -292,6 +292,7 @@ const GROUPS = {
   shoes: ["Shoes"], clothing: ["Clothing"], bags: ["Bags and wallets"], jewelry: ["Jewelry"], phone: ["Phones and tech"],
   electronics: ["Phones and tech"], furniture: ["Furniture"], food: ["Food and drink"], supplements: ["Vitamins and wellness"],
   cleaning: ["Laundry and cleaning"], kitchen: ["Kitchen and dining"], craft: ["Crafts"], books: ["Books and paper"],
+  games: ["Games and puzzles"],
   home: ["Home and garden", "Fragrance and candles", "Furniture"], beauty: BEAUTY,
 }
 // Things whose name says plainly what they are, for the categories they are often put in by mistake.
@@ -304,6 +305,14 @@ const NAME_FIXES = [
   ["Home and garden", ["Furniture", "Kitchen and dining", "Jewelry", "Phones and tech", "Other"], /(?<!o'|o )clocks?\b(?!.*(palette|polish))/],
   ["Home and garden", ["Kitchen and dining", "Other"], /\bvases?\b(?!\))|\bflower ?pots?\b|\bplanters?\b/],
   ["Clothing", ["Shoes"], /\b(sweater|sweatshirt|hoodie|t-?shirt|bralette)s?\b|\bpants\b|\bslip dress|\bhipster\b/],
+  // Maple Landmark's kitchen boards sit with its toys.
+  ["Kitchen and dining", ["Baby and kids"], /^(?!.*\b(?:play|toy|kids?|baby|toddler|pretend)\b).*\b(?:cutting boards?|handle board|tavern board|salad servers|spaghetti measure|toast tongs|herb stripper|tap handle|wine glass holder)\b/],
+  ["Home and garden", ["Baby and kids"], /\bbird stop\b/],
+  ["Home and garden", ["Jewelry"], /\btool ?box\b|\btaper holder\b|\bsimmer pot\b|\bmess tray\b|\bkeepsake box\b/],
+  ["Fragrance and candles", ["Jewelry"], /\bcologne\b|\bfragrance\b/],
+  ["Games and puzzles", ["Jewelry"], /\ble puzz\b/],
+  // One pet brand also sells clothes for people.
+  ["Clothing", ["Pets"], /^(?!.*\b(?:dog|cat|pet|puppy) (?:sweater|sweatshirt|t-?shirt|hoodie|pajamas|coat|rugby)).*\b(?:sweatshirt|animal hoodie|(?:studio|thermal) tee|(?:heart|animal) t-shirt|pajamas|(?:long|short) pjs)\b/],
   ["Hair", ["Mouth care", "Other"], /\btooth\b.*\bcombs?\b|\b(hair|pick|wood|bamboo) combs?\b/],
 ]
 // The same, where the shop's own type says it. Checked against "type | name".
@@ -372,7 +381,7 @@ function withVersions(details, fromFile, uid) {
 
 // Eyewear and sports gear come from many groups, so they are picked out before the home categories are read.
 function placed(found, name, type, details) {
-  const own = ownCategory(found, name, type)
+  const own = ownCategory(found, name, type, details)
   return own === found ? homeCategory(found, name, type, details) : own
 }
 
