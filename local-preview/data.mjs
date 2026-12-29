@@ -7,6 +7,7 @@ import zlib from "node:zlib"
 import { COLLECTED, COLLECTED_YES, MEASURED } from "./facets.mjs"
 import { homeCategory } from "./home.mjs"
 import { testClaims } from "./supplements.mjs"
+import { mergeRepeats } from "./repeats.mjs"
 import { mergeSizes } from "./sizes.mjs"
 import { colors } from "./values.mjs"
 
@@ -208,7 +209,7 @@ const DETAIL_FIELDS = new Set([
    handmade_or_batch material_percentages allergens active_ingredients place_of_sourcing barcode filter_group material sizes_available colors_available color_family volume net_weight
    unit_count care directions key_ingredients dishwasher_note leak_resistance_note fabric_weight weight_capacity
    free_of versions other_part_materials shoe_materials shoe_size_scale mattress_height max_watts lumens location_rating pile_height
-   testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size other_ingredients sold_through`.split(/\s+/),
+   testing_mark_claimed lot_test_link certificate_link supplement_facts serving_size other_ingredients sold_through supplement_kind testing_program_claimed`.split(/\s+/),
 ])
 
 // Checked in order, so narrow groups (pets, babies, beards) come before broad ones (hair, body).
@@ -354,12 +355,16 @@ export function build(raw) {
     if (field === "claims") (d.claims ||= []).push(value)
     else if (!(field in d)) d[field] = field === "origin_claim" ? shorten(value) : value
   }
-  for (const d of details.values())
-    if (d.testing_mark_claimed) {
-      // Store banners and lines about other products aren't this product's claim, so its page doesn't repeat them.
-      d.testing_mark_claimed = testClaims(d.testing_mark_claimed)
-      if (!d.testing_mark_claimed.length) delete d.testing_mark_claimed
-    }
+  // Shops whose pages were read for the programs each product names. There, a program that only a mark names is text from the whole shop.
+  const siteOf = (uid) => uid.slice(0, uid.lastIndexOf(":"))
+  const read = new Set([...details].filter(([, d]) => d.supplement_kind || d.testing_program_claimed).map(([uid]) => siteOf(uid)))
+  for (const [uid, d] of details) {
+    // Store banners and lines about other products aren't this product's claim, so its page doesn't repeat them.
+    const claims = testClaims(d.testing_mark_claimed, read.has(siteOf(uid)) ? d.testing_program_claimed || [] : null)
+    delete d.testing_program_claimed
+    if (claims.length) d.testing_mark_claimed = claims
+    else delete d.testing_mark_claimed
+  }
   const certs = new Map()
   const named = new Map()
   const close = new Map()
@@ -437,7 +442,7 @@ export function build(raw) {
   const points = new Map(products.map((p) => [p, score(p)]))
   const { compare } = new Intl.Collator("en")
   products.sort((a, b) => points.get(b) - points.get(a) || compare(a.name, b.name))
-  return { origin: raw.origin, loadedAt: new Date().toISOString(), products: mergeSizes(products), byId: new Map(products.map((p) => [p.id, p])) }
+  return { origin: raw.origin, loadedAt: new Date().toISOString(), products: mergeRepeats(mergeSizes(products)), byId: new Map(products.map((p) => [p.id, p])) }
 }
 const score = (p) => (p.images.length ? 1 : 0) + Math.min(Object.keys(p.details).length, 8)
 

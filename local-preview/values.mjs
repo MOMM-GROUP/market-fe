@@ -208,11 +208,11 @@ const COUNTRY = { US: "United States", USA: "United States", England: "United Ki
 const NOT_A_KIND = /\b(sale|clearance|past season|outlet|wholesale|bfcm|vault|discontinued|promotional|gwp|limited edition|one of a kind|vintage finds|collections?|(tiktok|preset|custom|value) bundle|bundle (pack|& save)|gift ?cards?)\b|^(new|extra|all|default|adults?|single|seconds?|accessor(y|ies)|bundles?|other)$/i
 const EATEN = /^(?:Vitamins and wellness|Food and drink|Baby and kids)$/
 // In the home categories shops name lines after places and people ("Lacuna"), so the kind is read from the name.
-function kind({ category, type, name }) {
+function kind({ category, type, name, details }) {
   const home = [...HOME_CATEGORIES, "Kitchen and dining"].includes(category) && homeKind(name, type)
   if (home && home.category === category) return home.kind
   if (HOME_CATEGORIES.includes(category)) return null
-  if (category === "Vitamins and wellness") return supplementKind(name, type)
+  if (category === "Vitamins and wellness") return supplementKind(name, type, details.supplement_kind)
   if (!type || category === "Clothing" || NOT_A_KIND.test(type)) return null
   // "JEWELRY", "jewelry" and "Jewelry" are one label.
   return /[a-z]/.test(type) && /[A-Z]/.test(type) ? type : type[0].toUpperCase() + type.slice(1).toLowerCase()

@@ -8,7 +8,8 @@ import { createServer } from "./server.mjs"
 import { bedSizes, facets, rugSize, shoeSizes, wearSize } from "./facets.mjs"
 import { homeCategory, homeKind } from "./home.mjs"
 import { colors, hasSynthetic, madeOf, nameClaims, valuesRecord } from "./values.mjs"
-import { testClaims } from "./supplements.mjs"
+import { mergeRepeats } from "./repeats.mjs"
+import { healthGoals, supplementKind, testClaims, testEvidence } from "./supplements.mjs"
 
 const uid = "example.com:1"
 const store = build({
@@ -499,4 +500,43 @@ test("odd home items land where they belong", () => {
   const cotton = { material: ["cotton"], material_percentages: ["100% Organic Cotton"] }
   assert.equal(supplement(cotton, "Organic Cotton Waterproof Pillow Protectors", "Bedding and mattresses").ox, 0)
   assert.equal(supplement({ ...cotton, material_percentages: ["100% Leather"], material: ["cotton"] }, "Canvas Sneaker", "Shoes").o.includes("leather"), true)
+})
+
+test("supplements use the collected kinds, goals and testing programs, and read the name when there are none", () => {
+  assert.equal(supplementKind("Night Blend", "", ["Mineral"]), "Minerals")
+  assert.deepEqual(supplementKind("Glow", "", ["Collagen", "Vitamin"]), ["Collagen", "Vitamins"])
+  assert.equal(supplementKind("Prenatal Gummies", "", []), "Multivitamins")
+  assert.equal(supplementKind("Prenatal DHA"), "Omega-3 and fish oil")
+  assert.deepEqual(healthGoals("Sleep Gummies", "", ["Mood", "Women's health"]), ["Mood", "Women’s health"])
+  assert.deepEqual(healthGoals("Joint Relief", "", ["supports bones"]), ["Bones", "Joints"])
+  // A program that only a mark names comes from the whole shop. The plain third-party claim stays.
+  const marks = ["NSF Certified for Sport", "Third-party tested"]
+  assert.deepEqual(testClaims(marks, []), ["Third-party tested"])
+  assert.deepEqual(testClaims(["Third-party tested"], ["Informed Sport"]), ["Informed Sport", "Third-party tested"])
+  assert.deepEqual(testClaims([], ["ConsumerLab"]), [])
+  assert.deepEqual(testEvidence(testClaims(marks, ["NSF Certified for Sport"])), ["testsport", "testlabel"])
+  assert.deepEqual(testClaims(marks), marks)
+})
+
+test("a supplement sold by its maker and by another shop is one card", () => {
+  let n = 0
+  const item = (name, brand, from, details = {}) => ({ id: `s${n++}`, name, brand, from, category: "Vitamins and wellness", details, shops: [{ seller: from === "Sustaimarket" ? "Amazon" : brand }] })
+  const own = (name, details) => item(name, "MRO MaryRuth, LLC", "Brand sites", details)
+  const other = (name) => item(name, "MaryRuth Organics", "Sustaimarket")
+  const left = (...l) => mergeRepeats(l)
+  const [main, ...rest] = left(other("MaryRuth Organics Kids Magnesium Gummies - Supports Calm, Vegan - 60 Count"), own("Kids Magnesium Gummies"))
+  assert.equal(rest.length, 0)
+  assert.equal(main.brand, "MRO MaryRuth, LLC")
+  assert.deepEqual(main.shops.map((s) => s.seller), ["MRO MaryRuth, LLC", "Amazon"])
+  for (const [a, b] of [
+    ["Magnesium Gummies", "Kids Magnesium Gummies - 60 Count"],
+    ["Omega 3-6-7-9 Gummies", "Vegan Omega-3 Gummies - 60 Count"],
+    ["Melatonin 5mg", "Melatonin - 10 mg, 60 Count"],
+    ["Iron Capsules", "Iron - Liquid Drops"],
+  ])
+    assert.equal(left(own(a), other(b)).length, 2, a)
+  // In one shop the barcode must be the same too.
+  assert.equal(left(own("ReMag® for Partners", { barcode: "0850001234567" }), own("ReMag®", { barcode: "0850001234567" }))[0].name, "ReMag®")
+  assert.equal(left(own("ReMag® for Partners", { barcode: "0850001234567" }), own("ReMag®", { barcode: "0850001234599" })).length, 2)
+  assert.equal(left(own("Women’s Omega-3", { barcode: "0850001234567" }), own("Men’s Omega-3", { barcode: "0850001234567" })).length, 2)
 })
